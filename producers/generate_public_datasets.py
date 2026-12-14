@@ -1196,6 +1196,272 @@ def gen_v4_soak_shards(out_dir: Path) -> None:
         )
 
 
+def _ray_torus_quartic(
+    O: np.ndarray, D: np.ndarray, R: float = 2.0, r: float = 0.6
+) -> np.ndarray:
+    """Exact ascending degree-4 ray-torus intersection polynomial c0 + c1*t + ... + c4*t^4."""
+    a = float(np.dot(D, D))
+    b = 2.0 * float(np.dot(O, D))
+    c = float(np.dot(O, O)) + R * R - r * r
+    p = 4.0 * R * R * float(D[0] * D[0] + D[1] * D[1])
+    q = 8.0 * R * R * float(O[0] * D[0] + O[1] * D[1])
+    s = 4.0 * R * R * float(O[0] * O[0] + O[1] * O[1])
+    return np.array(
+        [c * c - s, 2.0 * b * c - q, 2.0 * a * c + b * b - p, 2.0 * a * b, a * a],
+        dtype=np.float64,
+    )
+
+
+def _has_real_root_in_01(c_asc: np.ndarray) -> bool:
+    rs = np.roots(c_asc[::-1])
+    for z in rs:
+        if abs(z.imag) <= 1e-9 * max(1.0, abs(z)) and -1e-9 <= z.real <= 1.0 + 1e-9:
+            return True
+    return False
+
+
+def gen_v5_graphics_shards(out_dir: Path) -> None:
+    """Graphics & ray-tracing [0, 1] 2-oracle validated shards (datasets-v5):
+    - gfx_ray_torus_d04_16k       (16,384 quartics, 20% hit / 80% miss on [0, 1])
+    - gfx_ray_torus_hits_d04_8k   (8,192 quartics, 100% hit on [0, 1])
+    - gfx_grazing_tangent_d04     (512 grazing / near-tangent / exact-tangent quartics)
+    - gfx_ray_bezier_d06_8k       (8,192 deg-6 ray-Bezier-curve, 20% hit / 80% miss)
+    - gfx_ray_patch_d09_4k        (4,096 deg-9 ray-bicubic-patch, 20% hit / 80% miss)
+    - gfx_ccd_swept_d12_4k        (4,096 deg-12 swept CCD, 25% hit / 75% miss)
+    """
+    R, r = 2.0, 0.6
+
+    def sample_torus_hit(rng: np.random.Generator) -> np.ndarray:
+        while True:
+            # Pick a point on the torus surface and shoot a ray through it at t_hit in [0.1, 0.9]
+            u = float(rng.uniform(0.0, 2.0 * math.pi))
+            v = float(rng.uniform(0.0, 2.0 * math.pi))
+            pt = np.array([(R + r * math.cos(v)) * math.cos(u),
+                           (R + r * math.cos(v)) * math.sin(u),
+                           r * math.sin(v)], dtype=np.float64)
+            # Random camera origin outside torus bounding sphere
+            dir_u = rng.normal(size=3)
+            dir_u /= max(1e-12, float(np.linalg.norm(dir_u)))
+            dist = float(rng.uniform(3.5, 7.5))
+            O = pt - dir_u * dist
+            t_hit = float(rng.uniform(0.12, 0.88))
+            D = (pt - O) / t_hit
+            c = _ray_torus_quartic(O, D, R=R, r=r)
+            if abs(c[4]) > 1e-6 and _has_real_root_in_01(c):
+                return c
+
+    def sample_torus_miss(rng: np.random.Generator) -> np.ndarray:
+        while True:
+            # Realistic BVH-leaf miss: ray inside torus AABB [-2.6,2.6]^2 x [-0.6,0.6] that misses tube
+            O = np.array([float(rng.uniform(-4.5, 4.5)),
+                          float(rng.uniform(-4.5, 4.5)),
+                          float(rng.uniform(-1.5, 1.5))], dtype=np.float64)
+            target = np.array([float(rng.uniform(-3.0, 3.0)),
+                               float(rng.uniform(-3.0, 3.0)),
+                               float(rng.uniform(-1.2, 1.2))], dtype=np.float64)
+            D = target - O
+            if float(np.dot(D, D)) < 0.25:
+                continue
+            c = _ray_torus_quartic(O, D, R=R, r=r)
+            if abs(c[4]) > 1e-6 and not _has_real_root_in_01(c):
+                return c
+
+    # 1. gfx_ray_torus_d04_16k (20% hit / 80% miss, shuffled)
+    rng1 = np.random.default_rng(50501)
+    n_tot = 16384
+    n_hits = int(round(0.20 * n_tot))
+    torus_16k: List[np.ndarray] = [sample_torus_hit(rng1) for _ in range(n_hits)]
+    torus_16k.extend(sample_torus_miss(rng1) for _ in range(n_tot - n_hits))
+    perm1 = rng1.permutation(n_tot)
+    torus_16k = [torus_16k[int(k)] for k in perm1]
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="gfx_ray_torus_d04_16k",
+        coeffs_list=torus_16k,
+        kind="R64",
+        bits=256,
+        meta={
+            "summary": "16,384 authentic 3D ray-torus intersection quartics on [0, 1] (20% hit / 80% BVH-leaf miss) for graphics & ray-tracing benchmarking.",
+            "math_family": "ray_torus_quartic",
+            "failure_modes_targeted": ["bvh_miss_rejection", "first_root_early_exit", "ray_packet_simd"],
+            "domain_tags": ["graphics", "ray_tracing", "torus", "interval_01"],
+            "tags": ["graphics", "ray_tracing", "quartic", "real", "soak", "pareto"],
+            "multiplicity_max": 1,
+            "recommended_for": ["pareto_bench", "graphics_bench", "soak"],
+            "sampling_policy": "stratified",
+            "default_sample_count": 256,
+        },
+    )
+
+    # 2. gfx_ray_torus_hits_d04_8k (100% hit)
+    rng2 = np.random.default_rng(50502)
+    torus_hits = [sample_torus_hit(rng2) for _ in range(8192)]
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="gfx_ray_torus_hits_d04_8k",
+        coeffs_list=torus_hits,
+        kind="R64",
+        bits=256,
+        meta={
+            "summary": "8,192 authentic 3D ray-torus intersection quartics with 100% hit rate in [0, 1] (mix of 2-hit and 4-hit torus intersections).",
+            "math_family": "ray_torus_quartic_hits",
+            "failure_modes_targeted": ["first_root_accuracy", "multi_hit_ordering", "simd_real_quartic"],
+            "domain_tags": ["graphics", "ray_tracing", "torus", "interval_01"],
+            "tags": ["graphics", "ray_tracing", "quartic", "real", "pareto"],
+            "multiplicity_max": 1,
+            "recommended_for": ["pareto_bench", "graphics_bench"],
+            "sampling_policy": "stratified",
+            "default_sample_count": 256,
+        },
+    )
+
+    # 3. gfx_grazing_tangent_d04 (512 grazing / near-tangent / exact-tangent silhouettes)
+    rng3 = np.random.default_rng(50503)
+    grazing: List[np.ndarray] = []
+    grazing_names: List[str] = []
+    gaps = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6]
+    # 128 exact double-root tangent hits (exact dyadic t0 so FP64 coeff is exact)
+    for i in range(128):
+        t0 = round(float(rng3.uniform(0.125, 0.875)) * 128.0) / 128.0
+        t1 = round(float(rng3.uniform(1.25, 2.5)) * 16.0) / 16.0
+        b1 = round(float(rng3.uniform(0.25, 1.0)) * 16.0) / 16.0
+        # ((t - t0)^2) * ((t - t1)^2 + b1^2)
+        q1 = np.array([t0 * t0, -2.0 * t0, 1.0], dtype=np.float64)
+        q2 = np.array([t1 * t1 + b1 * b1, -2.0 * t1, 1.0], dtype=np.float64)
+        grazing.append(np.convolve(q1, q2))
+        grazing_names.append(f"exact_tangent_{i:03d}")
+    # 128 near-tangent interior hits: ((t - t0)^2 - gap^2) * ((t - t1)^2 + b1^2)
+    for i in range(128):
+        gap = gaps[i % len(gaps)]
+        t0 = float(rng3.uniform(0.12, 0.88))
+        t1 = float(rng3.uniform(1.2, 2.5))
+        b1 = float(rng3.uniform(0.2, 1.0))
+        q1 = np.array([t0 * t0 - gap * gap, -2.0 * t0, 1.0], dtype=np.float64)
+        q2 = np.array([t1 * t1 + b1 * b1, -2.0 * t1, 1.0], dtype=np.float64)
+        grazing.append(np.convolve(q1, q2))
+        grazing_names.append(f"near_hit_gap{gap:.0e}_{i:03d}")
+    # 128 near-tangent exterior misses: ((t - t0)^2 + gap^2) * ((t - t1)^2 + b1^2)
+    for i in range(128):
+        gap = gaps[i % len(gaps)]
+        t0 = float(rng3.uniform(0.12, 0.88))
+        t1 = float(rng3.uniform(1.2, 2.5))
+        b1 = float(rng3.uniform(0.2, 1.0))
+        q1 = np.array([t0 * t0 + gap * gap, -2.0 * t0, 1.0], dtype=np.float64)
+        q2 = np.array([t1 * t1 + b1 * b1, -2.0 * t1, 1.0], dtype=np.float64)
+        grazing.append(np.convolve(q1, q2))
+        grazing_names.append(f"near_miss_gap{gap:.0e}_{i:03d}")
+    # 128 double-grazing silhouettes: one hit at t0 and one second feature at t2 in (0, 1)
+    for i in range(128):
+        gap = gaps[i % len(gaps)]
+        t0 = float(rng3.uniform(0.12, 0.42))
+        t2 = float(rng3.uniform(0.58, 0.88))
+        q1 = np.array([t0 * t0 - gap * gap, -2.0 * t0, 1.0], dtype=np.float64)
+        q2 = np.array([t2 * t2 + 0.04, -2.0 * t2, 1.0], dtype=np.float64)
+        grazing.append(np.convolve(q1, q2))
+        grazing_names.append(f"silhouette_pair_{i:03d}")
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="gfx_grazing_tangent_d04",
+        coeffs_list=grazing,
+        kind="R64",
+        bits=256,
+        case_names=grazing_names,
+        meta={
+            "summary": "512 grazing-angle silhouette quartics on [0, 1]: exact double-root tangents, near-tangent hits (gap 1e-2..1e-6), and near-tangent misses.",
+            "math_family": "grazing_silhouette_quartic",
+            "failure_modes_targeted": ["grazing_double_root", "near_tangent_miss", "silhouette_noise"],
+            "domain_tags": ["graphics", "ray_tracing", "grazing", "interval_01"],
+            "tags": ["graphics", "ray_tracing", "quartic", "real", "mandatory"],
+            "multiplicity_max": 2,
+            "recommended_for": ["pr_gate", "graphics_bench", "targeted_debug"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+    # Helper for higher-degree graphics polynomials on [0, 1] with controlled hit/miss ratio
+    def gen_graphics_deg_shard(
+        dataset_id: str, deg: int, cnt: int, hit_frac: float, seed: int, summary: str, family: str
+    ) -> None:
+        rng = np.random.default_rng(seed)
+        n_hit = int(round(hit_frac * cnt))
+        polys: List[np.ndarray] = []
+        # Hits: 1..min(3, deg) real roots in (0.06, 0.94), rest outside [0, 1] or complex pairs
+        for i in range(n_hit):
+            k_in = 1 if (i % 3 != 0) else min(3, deg if deg % 2 == 1 else 2)
+            roots_c: List[complex] = [complex(float(x), 0.0) for x in rng.uniform(0.06, 0.94, size=k_in)]
+            rem = deg - k_in
+            if rem % 2 == 1:
+                r_out = float(rng.uniform(1.3, 3.0)) if (i % 2 == 0) else float(rng.uniform(-2.0, -0.3))
+                roots_c.append(complex(r_out, 0.0))
+                rem -= 1
+            for _ in range(rem // 2):
+                re = float(rng.uniform(-1.5, 2.5))
+                im = float(rng.uniform(0.25, 1.8))
+                roots_c.append(complex(re, im))
+                roots_c.append(complex(re, -im))
+            scale = float(rng.uniform(0.5, 2.5)) * (1.0 if (i % 2 == 0) else -1.0)
+            polys.append(scale * _poly_from_roots_f64(roots_c, real_coeffs=True))
+        # Misses: 65% clearly separated outside [0,1] + 35% closer complex roots above [0,1] (non-trivial hull)
+        for i in range(cnt - n_hit):
+            roots_c = []
+            rem = deg
+            if rem % 2 == 1:
+                r_out = float(rng.uniform(1.25, 3.0)) if (i % 2 == 0) else float(rng.uniform(-2.0, -0.25))
+                roots_c.append(complex(r_out, 0.0))
+                rem -= 1
+            tricky = (i % 100) >= 65
+            for p_idx in range(rem // 2):
+                if tricky and p_idx == 0:
+                    re = float(rng.uniform(0.15, 0.85))
+                    im = float(rng.uniform(0.12, 0.45))
+                else:
+                    re = float(rng.uniform(-1.5, 2.5))
+                    im = float(rng.uniform(0.45, 2.0))
+                roots_c.append(complex(re, im))
+                roots_c.append(complex(re, -im))
+            scale = float(rng.uniform(0.5, 2.5)) * (1.0 if (i % 2 == 0) else -1.0)
+            polys.append(scale * _poly_from_roots_f64(roots_c, real_coeffs=True))
+        perm = rng.permutation(cnt)
+        polys = [polys[int(k)] for k in perm]
+        _write_shard_via_libmps(
+            out_dir,
+            dataset_id=dataset_id,
+            coeffs_list=polys,
+            kind="R64",
+            bits=256,
+            meta={
+                "summary": summary,
+                "math_family": family,
+                "failure_modes_targeted": ["bernstein_miss_rejection", "de_casteljau_subdivision", "first_root_early_exit"],
+                "domain_tags": ["graphics", "ray_tracing", "interval_01"],
+                "tags": ["graphics", "ray_tracing", "general_poly", "real", "soak", "pareto"],
+                "multiplicity_max": 1,
+                "recommended_for": ["pareto_bench", "graphics_bench", "soak"],
+                "sampling_policy": "stratified",
+                "default_sample_count": 256,
+            },
+        )
+
+    # 4. gfx_ray_bezier_d06_8k
+    gen_graphics_deg_shard(
+        "gfx_ray_bezier_d06_8k", 6, 8192, 0.20, 50506,
+        "8,192 degree-6 ray-cubic-Bezier / swept-curve intersection polynomials on [0, 1] (20% hit / 80% miss).",
+        "ray_bezier_curve_d06",
+    )
+    # 5. gfx_ray_patch_d09_4k
+    gen_graphics_deg_shard(
+        "gfx_ray_patch_d09_4k", 9, 4096, 0.20, 50509,
+        "4,096 degree-9 ray-bicubic-patch / implicit surface intersection polynomials on [0, 1] (20% hit / 80% miss).",
+        "ray_bicubic_patch_d09",
+    )
+    # 6. gfx_ccd_swept_d12_4k
+    gen_graphics_deg_shard(
+        "gfx_ccd_swept_d12_4k", 12, 4096, 0.25, 50512,
+        "4,096 degree-12 continuous-collision-detection (CCD) swept intersection polynomials on [0, 1] (25% hit / 75% miss).",
+        "ccd_swept_d12",
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default=str(REPO_ROOT / "datasets_out"))
@@ -1216,7 +1482,8 @@ def main() -> int:
     gen_aurentz_1_20(out, force=args.rebuild_aurentz)
     gen_v3_gap_and_industry_shards(out, n_cmplx_nb=args.n_complex)
     gen_v4_soak_shards(out)
-    print(f"\nAll 45 public shards (datasets-v4) generated successfully in {out}")
+    gen_v5_graphics_shards(out)
+    print(f"\nAll 51 public shards (datasets-v5) generated successfully in {out}")
     return 0
 
 

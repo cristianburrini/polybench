@@ -368,3 +368,64 @@ def test_cpp_python_binary_interop(tmp_path: Path):
     assert f"polys=6 lanes=3" in res.stdout
     assert f"case0={py_ds.case_ids[0]}" in res.stdout
     assert f"hash0={py_ds.records[0].coeff_hash:016x}" in res.stdout
+
+
+def test_interval_and_first_root_evaluators_py(tmp_path: Path):
+    """Verify IntervalRealRootEvaluator, FirstRootEvaluator, and graphics_raytracing dashboard class."""
+    shard = tmp_path / "gfx_quad.pbench"
+    coeffs = [
+        np.array([0.2 * 0.7, -(0.2 + 0.7), 1.0], dtype=np.float64),
+        np.array([-0.5 * 0.4, -(-0.5 + 0.4), 1.0], dtype=np.float64),
+        np.array([2.0 * 3.0, -(2.0 + 3.0), 1.0], dtype=np.float64),
+        np.array([1.25, -1.0, 1.0], dtype=np.float64),
+    ]
+    roots = [
+        np.array([[0.2, 0.0, 0.0, 0.0], [0.7, 0.0, 0.0, 0.0]]),
+        np.array([[-0.5, 0.0, 0.0, 0.0], [0.4, 0.0, 0.0, 0.0]]),
+        np.array([[2.0, 0.0, 0.0, 0.0], [3.0, 0.0, 0.0, 0.0]]),
+        np.array([[0.5, 0.0, 1.0, 0.0], [0.5, 0.0, -1.0, 0.0]]),
+    ]
+    pb.write_pbench_file(
+        shard,
+        dataset_id="gfx_ray_test_quad",
+        meta={"tags": ["graphics", "ray_tracing"]},
+        coeffs_list=coeffs,
+        roots_dd_list=roots,
+        exact_nreal=[2, 2, 2, 0],
+    )
+    ds = pb.read_pbench_file(shard)
+    assert pb.dashboard.classify_dataset(ds.dataset_id, ds.meta.get("tags", [])) == "graphics_raytracing"
+
+    class FirstQuadAdapter(pb.SolverAdapter):
+        def metadata(self):
+            return pb.SolverMetadata(
+                name="py-first-quad",
+                caps=pb.CAP_REAL_ONLY | pb.CAP_INTERVAL | pb.CAP_FIRST_ROOT,
+            )
+
+        def solve(self, req: pb.MultiLaneRequest, resp: pb.MultiLaneResponse) -> pb.SolveStatus:
+            tmin, tmax = req.options.interval_min, req.options.interval_max
+            resp.first_root = np.full(req.num_polys, np.nan, dtype=np.float64)
+            resp.hit_mask = np.zeros(req.num_polys, dtype=np.uint8)
+            for m in range(req.num_lanes):
+                c = req.lane(m)[0]
+                rs = [r.real for r in np.roots(c[::-1]) if abs(r.imag) < 1e-12 and tmin <= r.real <= tmax]
+                if rs:
+                    resp.hit_mask[m] = 1
+                    resp.first_root[m] = min(rs)
+            return pb.SolveStatus.OK
+
+    runner = pb.Runner()
+    rep = runner.run_solver(
+        FirstQuadAdapter(),
+        [ds],
+        eval_mode=pb.EvalMode.FIRST_ROOT,
+        gate=pb.GatePolicy(max_false_misses=0.0, max_false_hits=0.0),
+    )
+    assert rep.passed
+    sc = rep.datasets[0].scalars
+    assert sc["hit_rate"] == pytest.approx(0.5)
+    assert sc["false_miss_count"] == 0.0
+    assert sc["false_hit_count"] == 0.0
+    assert sc["first_root_fwd_max"] < 1e-14
+

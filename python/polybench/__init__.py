@@ -5,6 +5,8 @@ from .adapter import (
     CAP_CERTIFIED,
     CAP_COMPLEX_COEFFS,
     CAP_DIAGNOSED,
+    CAP_FIRST_ROOT,
+    CAP_INTERVAL,
     CAP_NONE,
     CAP_REAL_ONLY,
     CAP_WARM_STATE,
@@ -26,8 +28,10 @@ from .evaluators import (
     DatasetMetrics,
     DiagnosticsCalibrationEvaluator,
     FailureRecord,
+    FirstRootEvaluator,
     ForwardAccuracyEvaluator,
     IEvaluator,
+    IntervalRealRootEvaluator,
     PerformanceEvaluator,
     RealRootEvaluator,
     TimingStats,
@@ -48,7 +52,7 @@ from . import dashboard
 from .manifest import DatasetStore, ManifestEntry, build_manifest_from_dir
 from .runner import BenchmarkReport, GatePolicy, Runner, SolverReport, SplitMix64
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 __all__ = [
     "__version__",
@@ -58,6 +62,8 @@ __all__ = [
     "CAP_WARM_STATE",
     "CAP_CERTIFIED",
     "CAP_DIAGNOSED",
+    "CAP_INTERVAL",
+    "CAP_FIRST_ROOT",
     "CapabilityBits",
     "DatasetKind",
     "HeaderFlags",

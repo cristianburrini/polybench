@@ -28,8 +28,10 @@ from .evaluators import (
     DatasetMetrics,
     DiagnosticsCalibrationEvaluator,
     FailureRecord,
+    FirstRootEvaluator,
     ForwardAccuracyEvaluator,
     IEvaluator,
+    IntervalRealRootEvaluator,
     PerformanceEvaluator,
     RealRootEvaluator,
     TimingStats,
@@ -109,6 +111,8 @@ class GatePolicy:
     max_rouche_failures: float = 0.0
     min_nreal_match_rate: Optional[float] = None
     min_warm_hit_rate_pct: Optional[float] = None
+    max_false_misses: Optional[float] = None
+    max_false_hits: Optional[float] = None
 
     def evaluate(self, m: DatasetMetrics) -> Tuple[bool, str]:
         def chk_le(key: str, lim: Optional[float]) -> Optional[str]:
@@ -135,6 +139,8 @@ class GatePolicy:
             chk_le("bwd_p999", self.max_bwd_p999),
             chk_ge("nreal_exact_match_rate", self.min_nreal_match_rate),
             chk_ge("warm_hit_rate_pct", self.min_warm_hit_rate_pct),
+            chk_le("false_miss_well_cond_count", self.max_false_misses),
+            chk_le("false_hit_well_cond_count", self.max_false_hits),
         ]
         if not m.coeff_downcast_mode:
             checks.extend([
@@ -254,6 +260,8 @@ class Runner:
                 ForwardAccuracyEvaluator(),
                 BackwardStabilityEvaluator(),
                 RealRootEvaluator(),
+                IntervalRealRootEvaluator(),
+                FirstRootEvaluator(),
                 CertificationSoundnessEvaluator(),
                 DiagnosticsCalibrationEvaluator(),
                 WarmStartEvaluator(),

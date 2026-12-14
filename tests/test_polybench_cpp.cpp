@@ -386,6 +386,145 @@ static void test_hexfloat_mp_parser() {
     CHECK(std::fabs(pi_dd.lo - 1.2246467991473532e-16) < 1e-29);
 }
 
+class ExactIntervalQuadAdapter : public ISolverAdapter {
+public:
+    bool first_only = false;
+    SolverMetadata metadata() const override {
+        SolverMetadata m;
+        m.name = first_only ? "exact-first-quad" : "exact-interval-quad";
+        m.version = "1.0";
+        m.caps = CAP_REAL_ONLY | CAP_INTERVAL | CAP_FIRST_ROOT;
+        m.preferred_layout = LayoutPreference::AoS_Ascending;
+        return m;
+    }
+    SolveStatus solve(const MultiLaneRequest& req, MultiLaneResponse& resp) override {
+        double tmin = req.options.interval_min;
+        double tmax = req.options.interval_max;
+        for (std::size_t m = 0; m < req.num_lanes; ++m) {
+            auto lv = req.lane<double>(m);
+            for (std::size_t t = 0; t < lv.num_steps; ++t) {
+                std::size_t idx = resp.poly_index(m, t);
+                const double* c = lv.step_coeffs(t);
+                double b = c[1] / c[2], cc = c[0] / c[2];
+                double disc = b * b - 4.0 * cc;
+                std::vector<double> r;
+                if (disc >= 0.0) {
+                    double sd = std::sqrt(disc);
+                    double r1 = 0.5 * (-b - sd), r2 = 0.5 * (-b + sd);
+                    if (r1 >= tmin && r1 <= tmax) r.push_back(r1);
+                    if (r2 >= tmin && r2 <= tmax) r.push_back(r2);
+                }
+                if (first_only) {
+                    resp.has_first_root = true;
+                    if (!r.empty()) {
+                        resp.hit_mask[idx] = 1u;
+                        resp.first_root[idx] = r.front();
+                    } else {
+                        resp.hit_mask[idx] = 0u;
+                        resp.first_root[idx] = std::numeric_limits<double>::quiet_NaN();
+                    }
+                } else {
+                    resp.has_nreal = true;
+                    resp.has_interval_roots = true;
+                    resp.nreal[idx] = static_cast<int>(r.size());
+                    auto* dst = resp.poly_roots(idx);
+                    for (std::size_t k = 0; k < r.size(); ++k) dst[k] = {r[k], 0.0};
+                }
+            }
+        }
+        return SolveStatus::OK;
+    }
+};
+
+static void test_interval_and_first_root_evaluators() {
+    // Build a small synthetic dataset with mix of roots inside [0, 1] and outside [0, 1]
+    LoadedDataset ds;
+    ds.header.dataset_kind = DatasetKind::INDEPENDENT;
+    ds.header.coeff_encoding = NumericType::FP64;
+    ds.header.root_encoding = NumericType::DD106;
+    ds.header.coeff_exact_bits = 53;
+    ds.header.oracle_bits = 256;
+    ds.header.flags = FLAG_UNIFORM_STEPS | FLAG_HAS_EXACT_NREAL | FLAG_HAS_CASE_NAMES;
+    ds.header.uniform_steps = 1;
+    ds.header.degree_min = 2;
+    ds.header.degree_max = 2;
+    ds.meta.dataset_id = "gfx_test_quad";
+    ds.meta.tags = {"graphics", "ray_tracing"};
+    ds.lane_offsets.push_back(0);
+    ds.poly_root_index.push_back(0);
+    ds.poly_coeff_index.push_back(0);
+
+    // 4 cases: 2 roots in [0,1], 1 root in [0,1], 0 roots in [0,1] (outside), 0 roots (complex)
+    std::vector<std::array<double, 3>> polys = {
+        {0.2 * 0.7, -(0.2 + 0.7), 1.0},   // roots 0.2, 0.7 -> 2 hits, first=0.2
+        {-0.5 * 0.4, -(-0.5 + 0.4), 1.0}, // roots -0.5, 0.4 -> 1 hit, first=0.4
+        {2.0 * 3.0, -(2.0 + 3.0), 1.0},   // roots 2, 3 -> miss
+        {1.25, -1.0, 1.0},                // roots 0.5 +/- i -> miss
+    };
+    std::vector<std::array<std::complex<double>, 2>> refs = {
+        {std::complex<double>(0.2, 0.0), std::complex<double>(0.7, 0.0)},
+        {std::complex<double>(-0.5, 0.0), std::complex<double>(0.4, 0.0)},
+        {std::complex<double>(2.0, 0.0), std::complex<double>(3.0, 0.0)},
+        {std::complex<double>(0.5, 1.0), std::complex<double>(0.5, -1.0)},
+    };
+    std::vector<int> nreals = {2, 2, 2, 0};
+
+    for (std::size_t i = 0; i < polys.size(); ++i) {
+        PolyRecord rec;
+        rec.degree = 2;
+        rec.exact_nreal = nreals[i];
+        rec.coeff_byte_offset = ds.raw_coeffs.size();
+        for (double c : polys[i]) {
+            ds.coeffs_real_f64.push_back(c);
+            ds.coeffs_real_f32.push_back(static_cast<float>(c));
+            std::uint8_t b[8];
+            put_f64_le(b, c);
+            ds.raw_coeffs.insert(ds.raw_coeffs.end(), b, b + 8);
+        }
+        rec.coeff_hash = compute_coeff_hash(2, false, NumericType::FP64,
+            ds.raw_coeffs.data() + static_cast<std::size_t>(rec.coeff_byte_offset), 24);
+        rec.root_byte_offset = ds.raw_roots.size();
+        for (auto z : refs[i]) {
+            ds.oracle_roots_dd.push_back({z.real(), 0.0, z.imag(), 0.0});
+        }
+        ds.records.push_back(rec);
+        ds.local_ids.push_back("q" + std::to_string(i));
+        ds.case_ids.push_back("gfx_test_quad/q" + std::to_string(i));
+        ds.poly_coeff_index.push_back(ds.coeffs_real_f64.size());
+        ds.poly_root_index.push_back(ds.oracle_roots_dd.size());
+        ds.lane_offsets.push_back(static_cast<std::uint32_t>(i + 1));
+    }
+    ds.header.num_polys = static_cast<std::uint32_t>(polys.size());
+    ds.header.num_lanes = static_cast<std::uint32_t>(polys.size());
+    ds.header.total_coeffs = ds.coeffs_real_f64.size();
+    ds.header.total_roots = ds.oracle_roots_dd.size();
+
+    Runner runner;
+    ExactIntervalQuadAdapter iv_solver;
+    RunConfig cfg_iv;
+    cfg_iv.eval_mode = EvalMode::REAL_INTERVAL;
+    cfg_iv.eval_options.interval_min = 0.0;
+    cfg_iv.eval_options.interval_max = 1.0;
+    auto rep_iv = runner.run_solver(iv_solver, {ds}, cfg_iv);
+    CHECK(rep_iv.passed);
+    CHECK(rep_iv.datasets[0].scalars.at("interval_nreal_exact_match_rate") == 1.0);
+    CHECK(rep_iv.datasets[0].scalars.at("interval_fwd_max") < 1e-14);
+    CHECK(rep_iv.datasets[0].scalars.count("fwd_max") == 0); // full-complex evaluator skipped
+
+    ExactIntervalQuadAdapter fr_solver;
+    fr_solver.first_only = true;
+    RunConfig cfg_fr;
+    cfg_fr.eval_mode = EvalMode::FIRST_ROOT;
+    cfg_fr.default_gate.max_false_misses = 0.0;
+    cfg_fr.default_gate.max_false_hits = 0.0;
+    auto rep_fr = runner.run_solver(fr_solver, {ds}, cfg_fr);
+    CHECK(rep_fr.passed);
+    CHECK(std::fabs(rep_fr.datasets[0].scalars.at("hit_rate") - 0.5) < 1e-12);
+    CHECK(rep_fr.datasets[0].scalars.at("false_miss_count") == 0.0);
+    CHECK(rep_fr.datasets[0].scalars.at("false_hit_count") == 0.0);
+    CHECK(rep_fr.datasets[0].scalars.at("first_root_fwd_max") < 1e-14);
+}
+
 int main(int argc, char** argv) {
     // Optional cross-language interop CLI mode: test_polybench_cpp --verify-file <path>
     if (argc == 3 && std::string(argv[1]) == "--verify-file") {
@@ -403,6 +542,7 @@ int main(int argc, char** argv) {
     test_precision_tiers_and_evaluators();
     test_batched_warm_and_repro_export();
     test_hexfloat_mp_parser();
+    test_interval_and_first_root_evaluators();
 
     std::cout << "polybench C++17 tests: " << g_pass << " passed, " << g_fail << " failed.\n";
     return g_fail == 0 ? 0 : 1;

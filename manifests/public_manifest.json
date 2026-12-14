@@ -1,12 +1,12 @@
 {
   "manifest_version": 1,
-  "name": "polybench-public-datasets-v4",
+  "name": "polybench-public-datasets-v5",
   "datasets": [
     {
       "id": "fp32_tier_a_cmplx_d04",
       "file": "fp32_tier_a_cmplx_d04.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/fp32_tier_a_cmplx_d04.pbench",
-      "sha256": "2822b7ccfafbcfd9a0498a17985cec7e924b6db685daceab7d687aabd0fda6cd",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/fp32_tier_a_cmplx_d04.pbench",
+      "sha256": "68f0f4016187d744664898b39bd2c300bc8ebf9ba2259bff4b8d049bfcabb966",
       "summary": "512 complex degree-4 polynomials with bit-exact 24-bit IEEE-754 float32 coefficients and 256-bit oracle roots (Tier-A cross-precision FP32/FP64/DD106).",
       "math_family": "well_conditioned_cmplx_fp32",
       "failure_modes_targeted": [
@@ -57,8 +57,8 @@
     {
       "id": "fp32_tier_a_cmplx_d08",
       "file": "fp32_tier_a_cmplx_d08.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/fp32_tier_a_cmplx_d08.pbench",
-      "sha256": "520126a65e64e8025fb025c9f48156c53d9fb5a169df2f57c38bf4bbaa0cab55",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/fp32_tier_a_cmplx_d08.pbench",
+      "sha256": "4391a80c51d23fa2c390ca39ae0d22191afc778a610e530197bf457afc1104c1",
       "summary": "512 complex degree-8 polynomials with bit-exact 24-bit IEEE-754 float32 coefficients and 256-bit oracle roots (Tier-A cross-precision FP32/FP64/DD106).",
       "math_family": "well_conditioned_cmplx_fp32",
       "failure_modes_targeted": [
@@ -109,7 +109,7 @@
     {
       "id": "fp32_tier_a_d04",
       "file": "fp32_tier_a_d04.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/fp32_tier_a_d04.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/fp32_tier_a_d04.pbench",
       "sha256": "e669bbe546da4166e605b8c9b4b819e5191dddb59047d837ca14b08fce79a9d8",
       "summary": "512 Tier-A (<=24-bit exact FP32) degree-4 polynomials backed by 256-bit MPSolve oracle; evaluates FP32, FP64, DD106, and MPFR bit-exactly.",
       "math_family": "tier_a_cross_precision",
@@ -157,7 +157,7 @@
     {
       "id": "fp32_tier_a_d08",
       "file": "fp32_tier_a_d08.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/fp32_tier_a_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/fp32_tier_a_d08.pbench",
       "sha256": "2a28451ae879c53679a393a3243e6bcb9a8306517fb82c4e53081a0589a8be55",
       "summary": "512 Tier-A (<=24-bit exact FP32) degree-8 polynomials backed by 256-bit MPSolve oracle; evaluates FP32, FP64, DD106, and MPFR bit-exactly.",
       "math_family": "tier_a_cross_precision",
@@ -203,9 +203,345 @@
       "default_gates": {}
     },
     {
+      "id": "gfx_ccd_swept_d12_4k",
+      "file": "gfx_ccd_swept_d12_4k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ccd_swept_d12_4k.pbench",
+      "sha256": "21b1a732c3b30347b65ad0af8e5351277c53c46ff82b7b6be9b92109ac5f2384",
+      "summary": "4,096 degree-12 continuous-collision-detection (CCD) swept intersection polynomials on [0, 1] (25% hit / 75% miss).",
+      "math_family": "ccd_swept_d12",
+      "failure_modes_targeted": [
+        "bernstein_miss_rejection",
+        "de_casteljau_subdivision",
+        "first_root_early_exit"
+      ],
+      "domain_tags": [
+        "graphics",
+        "ray_tracing",
+        "interval_01"
+      ],
+      "tags": [
+        "graphics",
+        "ray_tracing",
+        "general_poly",
+        "real",
+        "soak",
+        "pareto"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        12,
+        12
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 13.981070030031209,
+        "p95": 6024.637744572494,
+        "max": 29478395.806895763
+      },
+      "recommended_for": [
+        "pareto_bench",
+        "graphics_bench",
+        "soak"
+      ],
+      "cost_hint": {
+        "count": 4096,
+        "lanes": 4096,
+        "steps": 1,
+        "size_bytes": 2950089
+      },
+      "num_polys": 4096,
+      "num_lanes": 4096,
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "gfx_grazing_tangent_d04",
+      "file": "gfx_grazing_tangent_d04.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_grazing_tangent_d04.pbench",
+      "sha256": "88aefa216f272fbd8cc9ac9ce24c940981a0bda18b7ee8526331300ad01f8121",
+      "summary": "512 grazing-angle silhouette quartics on [0, 1]: exact double-root tangents, near-tangent hits (gap 1e-2..1e-6), and near-tangent misses.",
+      "math_family": "grazing_silhouette_quartic",
+      "failure_modes_targeted": [
+        "grazing_double_root",
+        "near_tangent_miss",
+        "silhouette_noise"
+      ],
+      "domain_tags": [
+        "graphics",
+        "ray_tracing",
+        "grazing",
+        "interval_01"
+      ],
+      "tags": [
+        "graphics",
+        "ray_tracing",
+        "quartic",
+        "real",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 2,
+      "condition_number_summary": {
+        "median": 52.13545213964946,
+        "p95": 1e+30,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "graphics_bench",
+        "targeted_debug"
+      ],
+      "cost_hint": {
+        "count": 512,
+        "lanes": 512,
+        "steps": 1,
+        "size_bytes": 150370
+      },
+      "num_polys": 512,
+      "num_lanes": 512,
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {}
+    },
+    {
+      "id": "gfx_ray_bezier_d06_8k",
+      "file": "gfx_ray_bezier_d06_8k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ray_bezier_d06_8k.pbench",
+      "sha256": "335a96cd3a75a3f6126df7e0d0d2745d3ae1fbfd7c06f4e541e364d545f48ef0",
+      "summary": "8,192 degree-6 ray-cubic-Bezier / swept-curve intersection polynomials on [0, 1] (20% hit / 80% miss).",
+      "math_family": "ray_bezier_curve_d06",
+      "failure_modes_targeted": [
+        "bernstein_miss_rejection",
+        "de_casteljau_subdivision",
+        "first_root_early_exit"
+      ],
+      "domain_tags": [
+        "graphics",
+        "ray_tracing",
+        "interval_01"
+      ],
+      "tags": [
+        "graphics",
+        "ray_tracing",
+        "general_poly",
+        "real",
+        "soak",
+        "pareto"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        6,
+        6
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 4.228128152536157,
+        "p95": 149.38057745790368,
+        "max": 16639.87501762124
+      },
+      "recommended_for": [
+        "pareto_bench",
+        "graphics_bench",
+        "soak"
+      ],
+      "cost_hint": {
+        "count": 8192,
+        "lanes": 8192,
+        "steps": 1,
+        "size_bytes": 3146692
+      },
+      "num_polys": 8192,
+      "num_lanes": 8192,
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "gfx_ray_patch_d09_4k",
+      "file": "gfx_ray_patch_d09_4k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ray_patch_d09_4k.pbench",
+      "sha256": "12222832d931f57da230014af42e05cb88e821d984831e0a510483b67a4a5883",
+      "summary": "4,096 degree-9 ray-bicubic-patch / implicit surface intersection polynomials on [0, 1] (20% hit / 80% miss).",
+      "math_family": "ray_bicubic_patch_d09",
+      "failure_modes_targeted": [
+        "bernstein_miss_rejection",
+        "de_casteljau_subdivision",
+        "first_root_early_exit"
+      ],
+      "domain_tags": [
+        "graphics",
+        "ray_tracing",
+        "interval_01"
+      ],
+      "tags": [
+        "graphics",
+        "ray_tracing",
+        "general_poly",
+        "real",
+        "soak",
+        "pareto"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        9,
+        9
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 6.446761409334936,
+        "p95": 1111.0419957104014,
+        "max": 4471762.197808475
+      },
+      "recommended_for": [
+        "pareto_bench",
+        "graphics_bench",
+        "soak"
+      ],
+      "cost_hint": {
+        "count": 4096,
+        "lanes": 4096,
+        "steps": 1,
+        "size_bytes": 2261962
+      },
+      "num_polys": 4096,
+      "num_lanes": 4096,
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "gfx_ray_torus_d04_16k",
+      "file": "gfx_ray_torus_d04_16k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ray_torus_d04_16k.pbench",
+      "sha256": "1500af1aaf9548581ffe8e1e8aeb6925d6ed8d2b9cd675ae379071085a14e1ba",
+      "summary": "16,384 authentic 3D ray-torus intersection quartics on [0, 1] (20% hit / 80% BVH-leaf miss) for graphics & ray-tracing benchmarking.",
+      "math_family": "ray_torus_quartic",
+      "failure_modes_targeted": [
+        "bvh_miss_rejection",
+        "first_root_early_exit",
+        "ray_packet_simd"
+      ],
+      "domain_tags": [
+        "graphics",
+        "ray_tracing",
+        "torus",
+        "interval_01"
+      ],
+      "tags": [
+        "graphics",
+        "ray_tracing",
+        "quartic",
+        "real",
+        "soak",
+        "pareto"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 22.445147716640957,
+        "p95": 321.8765543873973,
+        "max": 1202848.518816251
+      },
+      "recommended_for": [
+        "pareto_bench",
+        "graphics_bench",
+        "soak"
+      ],
+      "cost_hint": {
+        "count": 16384,
+        "lanes": 16384,
+        "steps": 1,
+        "size_bytes": 4457427
+      },
+      "num_polys": 16384,
+      "num_lanes": 16384,
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "gfx_ray_torus_hits_d04_8k",
+      "file": "gfx_ray_torus_hits_d04_8k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ray_torus_hits_d04_8k.pbench",
+      "sha256": "972134b4d77cb15921d477b7e906d87a9ea24af71908c0a1c6ae3fe33f28cb75",
+      "summary": "8,192 authentic 3D ray-torus intersection quartics with 100% hit rate in [0, 1] (mix of 2-hit and 4-hit torus intersections).",
+      "math_family": "ray_torus_quartic_hits",
+      "failure_modes_targeted": [
+        "first_root_accuracy",
+        "multi_hit_ordering",
+        "simd_real_quartic"
+      ],
+      "domain_tags": [
+        "graphics",
+        "ray_tracing",
+        "torus",
+        "interval_01"
+      ],
+      "tags": [
+        "graphics",
+        "ray_tracing",
+        "quartic",
+        "real",
+        "pareto"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 77.32750069892288,
+        "p95": 1113.4229697146409,
+        "max": 330580.4916905695
+      },
+      "recommended_for": [
+        "pareto_bench",
+        "graphics_bench"
+      ],
+      "cost_hint": {
+        "count": 8192,
+        "lanes": 8192,
+        "steps": 1,
+        "size_bytes": 2229191
+      },
+      "num_polys": 8192,
+      "num_lanes": 8192,
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
       "id": "perf_poly_d08_8k",
       "file": "perf_poly_d08_8k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/perf_poly_d08_8k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_poly_d08_8k.pbench",
       "sha256": "f037df9f0361e70f0c8478ced9c541d86847c62b2a5c8ba71c55a265fd5dfd13",
       "summary": "8,192 well-conditioned real degree-8 polynomials for sustained 5s-30s throughput soak & cache-streaming benchmarks.",
       "math_family": "well_conditioned_d8_soak",
@@ -259,7 +595,7 @@
     {
       "id": "perf_poly_d16_4k",
       "file": "perf_poly_d16_4k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/perf_poly_d16_4k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_poly_d16_4k.pbench",
       "sha256": "3d9d7ed2c8e89b2da6da701b980a59eee890b06b352f3a9770aac75b39494db4",
       "summary": "4,096 well-conditioned real degree-16 polynomials for sustained 5s-30s throughput soak & cache-streaming benchmarks.",
       "math_family": "well_conditioned_d16_soak",
@@ -313,7 +649,7 @@
     {
       "id": "perf_poly_d32_2k",
       "file": "perf_poly_d32_2k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/perf_poly_d32_2k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_poly_d32_2k.pbench",
       "sha256": "3fc9c72d2ee2d38f6439eebdb8d4fe8a75f366079490e79e962cc8be1e5539c7",
       "summary": "2,048 well-conditioned real degree-32 polynomials for sustained 5s-30s throughput soak & cache-streaming benchmarks.",
       "math_family": "well_conditioned_d32_soak",
@@ -367,7 +703,7 @@
     {
       "id": "perf_quartic_cmplx_8k",
       "file": "perf_quartic_cmplx_8k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/perf_quartic_cmplx_8k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_quartic_cmplx_8k.pbench",
       "sha256": "3f279061df5bbd2238ae8b0395866aa6d54108eb52653ffa97cc9479b89826e1",
       "summary": "8,192 well-conditioned complex-coefficient quartics for sustained 5s-30s complex throughput soak benchmarking.",
       "math_family": "well_conditioned_cmplx_quartic_soak",
@@ -421,7 +757,7 @@
     {
       "id": "perf_quartic_real_16k",
       "file": "perf_quartic_real_16k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/perf_quartic_real_16k.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_quartic_real_16k.pbench",
       "sha256": "f1822c84416653c6b5d405d6aac550d130291a018cbabdef338a1a88635dbe4a",
       "summary": "16,384 well-conditioned real quartics (balanced 4R / 2R2C / 4C) for sustained 5s-30s throughput soak & out-of-L1/L2 memory benchmarking.",
       "math_family": "well_conditioned_quartic_soak",
@@ -475,7 +811,7 @@
     {
       "id": "poly_aurentz_mp",
       "file": "poly_aurentz_mp.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_aurentz_mp.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_aurentz_mp.pbench",
       "sha256": "11b27ce065f9235758798cf2f40bc1586a795b4536a80254b303964f0d46ac22",
       "summary": "Complete Tier-C exact rational high-precision suite: ALL 20 Aurentz et al. (2015) cases (W10-W20, uniform-20, recip W10-W20, powers of 2/10^-1, unit-20, Case 12 double roots, Vanni Noferini d12/d35, concentric d60, 19-fold+1e-15, deg-252 Case 20) + W30, Mignotte-14, shifted triple cluster solved at 512-bit MPSolve precision.",
       "math_family": "aurentz_multiprecision",
@@ -528,7 +864,7 @@
     {
       "id": "poly_exact_multiplicity",
       "file": "poly_exact_multiplicity.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_exact_multiplicity.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_exact_multiplicity.pbench",
       "sha256": "2cf34cc699a20cef86bf4b1b015fa9d802be407c73af4f3c0442bcd9dc7c1e2c",
       "summary": "Exact high-multiplicity polynomials (up to 5-fold roots) for Bini-Fiorentino cluster certification & Rouch\u00e9 soundness.",
       "math_family": "exact_multiplicity",
@@ -577,7 +913,7 @@
     {
       "id": "poly_jenkins_traub_493",
       "file": "poly_jenkins_traub_493.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_jenkins_traub_493.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_jenkins_traub_493.pbench",
       "sha256": "fd836cb1645f2669fef77d87918bb6eb273d3fdda32aeb2012b7a9dbbef1b999",
       "summary": "12 classic Jenkins-Traub (ACM TOMS 493, 1975) univariate polynomial test families (multiple roots, clusters, wide scales, equimodular roots, Wilkinson & reciprocal Wilkinson).",
       "math_family": "jenkins_traub_493",
@@ -632,7 +968,7 @@
     {
       "id": "poly_mpsolve_poltests",
       "file": "poly_mpsolve_poltests.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_mpsolve_poltests.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_mpsolve_poltests.pbench",
       "sha256": "141fbff9dd6f7449fda35ae0a26208104cb007f3126bb70391416ff57464d953",
       "summary": "10 classic MPSolve pol_tests (Bini-Fiorentino 2000 / Bini-Robol 2014) FP64-representable benchmarks: Mandelbrot M3/M4, spiral, Mignotte-10, perturbed Kamran, shifted Wilkinson, Chebyshev T12, Legendre P12, Hermite H10, Laguerre L10.",
       "math_family": "mpsolve_poltests",
@@ -687,7 +1023,7 @@
     {
       "id": "poly_tight_clusters",
       "file": "poly_tight_clusters.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_tight_clusters.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_tight_clusters.pbench",
       "sha256": "e3b1acbe4b8e8d2bdc91cdf7a2244b76a73eb6de6aeaad59caffb623fbaf718d",
       "summary": "Off-origin real and complex tight root clusters (separation 1e-3 to 1e-7) targeting DD-106 Taylor-shift cluster zooming.",
       "math_family": "tight_clusters",
@@ -737,7 +1073,7 @@
     {
       "id": "poly_well_cond_cmplx_d08",
       "file": "poly_well_cond_cmplx_d08.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_cmplx_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_cmplx_d08.pbench",
       "sha256": "5673939e8cf73a9770cc2e4bf57667d4e057ebba5d65ec8cc63e2eb395e55351",
       "summary": "512 well-conditioned Gaussian complex polynomials of degree 8.",
       "math_family": "gaussian_dense_complex",
@@ -785,7 +1121,7 @@
     {
       "id": "poly_well_cond_cmplx_d16",
       "file": "poly_well_cond_cmplx_d16.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_cmplx_d16.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_cmplx_d16.pbench",
       "sha256": "56afc7d8913489335d14528122f23b9c6e1e77b9d55b9d54e1c3172c551ade5b",
       "summary": "256 well-conditioned Gaussian complex polynomials of degree 16.",
       "math_family": "gaussian_dense_complex",
@@ -833,7 +1169,7 @@
     {
       "id": "poly_well_cond_d01",
       "file": "poly_well_cond_d01.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d01.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d01.pbench",
       "sha256": "02339d556971d42b8d12d90c97f63f85f03ccd85289964630632a441a5e8e2e6",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 1.",
       "math_family": "gaussian_dense",
@@ -881,7 +1217,7 @@
     {
       "id": "poly_well_cond_d02",
       "file": "poly_well_cond_d02.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d02.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d02.pbench",
       "sha256": "f08d035a441aba7d6fb54dc9651cffca8d6d31c3cd28be87ce186c607cd152c3",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 2.",
       "math_family": "gaussian_dense",
@@ -929,7 +1265,7 @@
     {
       "id": "poly_well_cond_d03",
       "file": "poly_well_cond_d03.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d03.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d03.pbench",
       "sha256": "3bc6e896649f34299acf63ccd22767ab86495baaf823e284e9a9e7e9fb5ff314",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 3.",
       "math_family": "gaussian_dense",
@@ -977,7 +1313,7 @@
     {
       "id": "poly_well_cond_d05",
       "file": "poly_well_cond_d05.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d05.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d05.pbench",
       "sha256": "5a88ac7b079ab673c9eca48baf9fc90aa0cfd5f368b6fd484348ba8ac207f6eb",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 5.",
       "math_family": "gaussian_dense",
@@ -1025,7 +1361,7 @@
     {
       "id": "poly_well_cond_d08",
       "file": "poly_well_cond_d08.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d08.pbench",
       "sha256": "bca78b4ef678683aafcb8cad562855522914c6a7bb51e65731180c31ced433dd",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 8.",
       "math_family": "gaussian_dense",
@@ -1073,7 +1409,7 @@
     {
       "id": "poly_well_cond_d12",
       "file": "poly_well_cond_d12.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d12.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d12.pbench",
       "sha256": "113784dfac9092b865526c46717ebc8f43eb7f664666ac5317896085908aadbd",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 12.",
       "math_family": "gaussian_dense",
@@ -1121,7 +1457,7 @@
     {
       "id": "poly_well_cond_d16",
       "file": "poly_well_cond_d16.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d16.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d16.pbench",
       "sha256": "473766b1b803628eeb3bc8a967e2807ce3f4c9ca6739a265d657fad846e111f6",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 16.",
       "math_family": "gaussian_dense",
@@ -1169,7 +1505,7 @@
     {
       "id": "poly_well_cond_d20",
       "file": "poly_well_cond_d20.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d20.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d20.pbench",
       "sha256": "fa7fb19120ac03cc537aa588f7ac7b32e977b8c788983983e0cd5297fc53e267",
       "summary": "256 well-conditioned Gaussian real polynomials of degree 20.",
       "math_family": "gaussian_dense",
@@ -1217,7 +1553,7 @@
     {
       "id": "poly_well_cond_d32",
       "file": "poly_well_cond_d32.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d32.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d32.pbench",
       "sha256": "1c4d75756d3d7c83702577bfad388a6f292903c598b57c13501f89b25d90bd37",
       "summary": "256 well-conditioned Gaussian real polynomials of degree 32.",
       "math_family": "gaussian_dense",
@@ -1265,7 +1601,7 @@
     {
       "id": "poly_well_cond_d64",
       "file": "poly_well_cond_d64.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d64.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d64.pbench",
       "sha256": "72061738f1bd6ae7fc831d8422d8ac4093562af2052714960747227c772472a3",
       "summary": "128 well-conditioned Gaussian real polynomials of degree 64.",
       "math_family": "gaussian_dense",
@@ -1313,7 +1649,7 @@
     {
       "id": "poly_well_cond_d70",
       "file": "poly_well_cond_d70.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_well_cond_d70.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d70.pbench",
       "sha256": "a258fc0f4e6d31be7acfd32b6e550f7ecadeb968cbef431e04939e1193c777c2",
       "summary": "64 well-conditioned Gaussian real polynomials of degree 70.",
       "math_family": "gaussian_dense",
@@ -1361,7 +1697,7 @@
     {
       "id": "poly_wilkinson_mignotte_ortho",
       "file": "poly_wilkinson_mignotte_ortho.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/poly_wilkinson_mignotte_ortho.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_wilkinson_mignotte_ortho.pbench",
       "sha256": "f053f3e6e56d75e57919e259ba1b67b34b3ae034f713f1e13d67e0dda4967a5f",
       "summary": "Classic ill-conditioned & orthogonal polynomials: Wilkinson W10-W15, Mignotte d8-d12, Chebyshev T12/T16.",
       "math_family": "ill_conditioned_classic",
@@ -1410,7 +1746,7 @@
     {
       "id": "quartic_cmplx_c1_c3",
       "file": "quartic_cmplx_c1_c3.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_cmplx_c1_c3.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_cmplx_c1_c3.pbench",
       "sha256": "0424ccd6ff2617331d962182af6a74ba0a196e80926a6a39d5914c6ed4872f30",
       "summary": "2000 complex-coefficient quartics covering well-separated (C1), wide-scale (C2), and complex near-biquadratic (C3) regimes.",
       "math_family": "complex_quartic",
@@ -1460,7 +1796,7 @@
     {
       "id": "quartic_cmplx_near_biquad",
       "file": "quartic_cmplx_near_biquad.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_cmplx_near_biquad.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_cmplx_near_biquad.pbench",
       "sha256": "9f09a81cc06ca3d0ebeb4dab1e25fd6eccd0337e6e342689209fad57caa5926a",
       "summary": "2000 complex near-biquadratic stress quartics (Families 1-3, |c1|,|c3| in [1e-18,1e-8]) guarding Remark 2024 complex always_d20 monotonicity and O6b-free stability.",
       "math_family": "near_biquadratic_complex",
@@ -1515,7 +1851,7 @@
     {
       "id": "quartic_extreme_scales",
       "file": "quartic_extreme_scales.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_extreme_scales.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_extreme_scales.pbench",
       "sha256": "eb74b38ba7cacf749c67da19be1599066d282ccb734ecb650c5635aeddb87620",
       "summary": "Extreme-scale B1-B5 quartics (1e+-100..1e+-120, tiny/huge leading coeff) plus the 5 canonical O5/B6/d20=1 near-biquadratic regressions.",
       "math_family": "extreme_scales_and_regressions",
@@ -1572,7 +1908,7 @@
     {
       "id": "quartic_extreme_scales_cmplx",
       "file": "quartic_extreme_scales_cmplx.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_extreme_scales_cmplx.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_extreme_scales_cmplx.pbench",
       "sha256": "4014087e6b39bf68a3758fe2f989032a9a095fa6c69b8782b6ae437b0226439b",
       "summary": "12 complex extreme-scale quartics testing B3 handle_inf_cmplx (|Q|>5.64e102), B4 rmax.imag() overflow/underflow, tiny 1e-70 / huge 1e70 complex roots, and 1e+-280 non-monic scaling.",
       "math_family": "extreme_scales_complex",
@@ -1626,7 +1962,7 @@
     {
       "id": "quartic_near_biquad_stress",
       "file": "quartic_near_biquad_stress.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_near_biquad_stress.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_near_biquad_stress.pbench",
       "sha256": "f0e15f667b98dcd9794486248d951c1e293fc5ae6c010144b77101fdf16ef403",
       "summary": "4000 real near-biquadratic & d2~0 quartics targeting scale collapse, FMA cancellation, and exact-zero biquadratic gate blind spots.",
       "math_family": "near-biquadratic",
@@ -1681,7 +2017,7 @@
     {
       "id": "quartic_sample_a",
       "file": "quartic_sample_a.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_sample_a.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_a.pbench",
       "sha256": "9799e59ae85f32602c997d08160a2aae9aa9e886612153f1841b92ab22a1e1c0",
       "summary": "2000 real quartics from ACM TOMS Sample A: 4 real roots, log-uniform in [-1e6, 1e6].",
       "math_family": "toms1010_sample_a",
@@ -1731,7 +2067,7 @@
     {
       "id": "quartic_sample_b",
       "file": "quartic_sample_b.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_sample_b.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_b.pbench",
       "sha256": "98d3af5170eea1cef2f78f917a8120cd2eba30cb560cc243c74a3ddf730dd674",
       "summary": "2000 real quartics from ACM TOMS Sample B: 4 real roots, 2 orders-of-magnitude spread.",
       "math_family": "toms1010_sample_b",
@@ -1781,7 +2117,7 @@
     {
       "id": "quartic_sample_c",
       "file": "quartic_sample_c.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_sample_c.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_c.pbench",
       "sha256": "825261eb1fb9cdf904a6598872d0d66dea772c18b28a7f313d1a2c35a5909428",
       "summary": "2000 real quartics from ACM TOMS Sample C: 2 real + 1 complex conjugate pair.",
       "math_family": "toms1010_sample_c",
@@ -1831,7 +2167,7 @@
     {
       "id": "quartic_sample_d",
       "file": "quartic_sample_d.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_sample_d.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_d.pbench",
       "sha256": "e00511c5629894d8d36464a694a83a16a8b52d3865c756feda04a577fa06529e",
       "summary": "2000 real quartics from ACM TOMS Sample D: 2 complex conjugate pairs.",
       "math_family": "toms1010_sample_d",
@@ -1881,7 +2217,7 @@
     {
       "id": "quartic_sample_e",
       "file": "quartic_sample_e.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_sample_e.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_e.pbench",
       "sha256": "1ffc87010099a54d5226600936a9d302fcfe03dd0e9afdb1651431d2942d08b8",
       "summary": "2000 real quartics from ACM TOMS Sample E: Random coefficients in [-1e4, 1e4].",
       "math_family": "toms1010_sample_e",
@@ -1931,7 +2267,7 @@
     {
       "id": "quartic_sample_f",
       "file": "quartic_sample_f.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_sample_f.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_f.pbench",
       "sha256": "9584b3cb7681db75ce2bfb321fc668286b7032f1924c8481aef53ad6bb055776",
       "summary": "2000 real quartics from ACM TOMS Sample F: Remark 2022 Sample F: random monic coeffs in [-10, 10] with d=1.",
       "math_family": "toms1010_sample_f",
@@ -1981,7 +2317,7 @@
     {
       "id": "quartic_toms_table1_26",
       "file": "quartic_toms_table1_26.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/quartic_toms_table1_26.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_toms_table1_26.pbench",
       "sha256": "76091d2ec3fba34ebdb219adb7b61da0817ae1c66e89cb01648189607a5813fb",
       "summary": "All 26 canonical ACM TOMS Algorithm 1010 Table 1 + Remark 2022/2024 cases (plus accuracytest variants 115, 118) with both 256-bit MPSolve roots and exact planted Vieta roots.",
       "math_family": "toms1010_table1",
@@ -2040,7 +2376,7 @@
     {
       "id": "warm_cmplx_poly_d08_delta_1e-4",
       "file": "warm_cmplx_poly_d08_delta_1e-4.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/warm_cmplx_poly_d08_delta_1e-4.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_cmplx_poly_d08_delta_1e-4.pbench",
       "sha256": "612fd3601e835f817dc67432d24312fb128bd55fb1d5872b5c13dcdb158e5266",
       "summary": "64 independent complex warm-start continuation trajectories x 10 steps (deg=8, delta=1e-4).",
       "math_family": "warm_start_continuation_complex",
@@ -2090,7 +2426,7 @@
     {
       "id": "warm_cmplx_quartic_delta_1e-4",
       "file": "warm_cmplx_quartic_delta_1e-4.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/warm_cmplx_quartic_delta_1e-4.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_cmplx_quartic_delta_1e-4.pbench",
       "sha256": "f2e9f5011d54b2cbcad1dab2c0ecd923b277f601bf25b441418a2c171a181b9a",
       "summary": "128 independent complex warm-start continuation trajectories x 10 steps (deg=4, delta=1e-4).",
       "math_family": "warm_start_continuation_complex",
@@ -2140,7 +2476,7 @@
     {
       "id": "warm_poly_d08_delta_1e-4",
       "file": "warm_poly_d08_delta_1e-4.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/warm_poly_d08_delta_1e-4.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_poly_d08_delta_1e-4.pbench",
       "sha256": "9e847f436ade7f6bafa9528d895e8ee1d8e6797437e2a1cfe4baa9eb7f814022",
       "summary": "128 independent warm-start continuation trajectories x 10 steps (deg=8, delta=1e-4).",
       "math_family": "warm_start_continuation",
@@ -2191,7 +2527,7 @@
     {
       "id": "warm_quartic_delta_1e-4",
       "file": "warm_quartic_delta_1e-4.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/warm_quartic_delta_1e-4.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_quartic_delta_1e-4.pbench",
       "sha256": "b5d7f36ef50a3bd319e9ea7973c3b5fd0db2f1995e12a9b7a4a7343e2f1c8fd7",
       "summary": "256 independent warm-start continuation trajectories x 10 steps (deg=4, delta=1e-4).",
       "math_family": "warm_start_continuation",
@@ -2242,7 +2578,7 @@
     {
       "id": "warm_quartic_delta_1e-6",
       "file": "warm_quartic_delta_1e-6.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v4/warm_quartic_delta_1e-6.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_quartic_delta_1e-6.pbench",
       "sha256": "766218b645e8fd6b36f2d530f8f7d5900d5695959a3cd7117b78e9d253b66e59",
       "summary": "256 independent warm-start continuation trajectories x 10 steps (deg=4, delta=1e-6).",
       "math_family": "warm_start_continuation",

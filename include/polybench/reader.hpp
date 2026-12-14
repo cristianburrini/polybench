@@ -666,6 +666,8 @@ struct EvalOptions {
     double abs_tol = 0.0;
     int target_digits = 25;
     int polish_level = 1;
+    double interval_min = 0.0;
+    double interval_max = 1.0;
 };
 
 template <typename T>
@@ -908,11 +910,18 @@ struct MultiLaneResponse {
     std::vector<int> effective_degree;     // size num_polys (-1 if unset)
     std::vector<int> lane_status;          // size num_polys (0 = ok)
     std::vector<std::uint8_t> warm_hit_mask;// size num_polys (0 = cold/miss, 1 = warm hit)
+    std::vector<double> first_root;        // size num_polys (NaN if unset / miss)
+    std::vector<std::uint8_t> hit_mask;    // size num_polys (0 = miss, 1 = hit in [interval_min, interval_max])
+    double interval_min = 0.0;
+    double interval_max = 1.0;
+    EvalMode eval_mode = EvalMode::STANDARD;
     bool has_certification = false;
     bool has_diagnostics = false;
     bool has_nreal = false;
     bool has_warm_hits = false;
     bool has_dd_escalated = false;
+    bool has_interval_roots = false;
+    bool has_first_root = false;
     std::size_t dd_escalated_polys = 0;
     WarmStats warm_stats;
 
@@ -937,11 +946,18 @@ struct MultiLaneResponse {
         effective_degree.assign(num_polys, -1);
         lane_status.assign(num_polys, 0);
         warm_hit_mask.assign(num_polys, 0u);
+        first_root.assign(num_polys, std::numeric_limits<double>::quiet_NaN());
+        hit_mask.assign(num_polys, 0u);
+        interval_min = req.options.interval_min;
+        interval_max = req.options.interval_max;
+        eval_mode = req.mode;
         has_certification = false;
         has_diagnostics = false;
         has_nreal = false;
         has_warm_hits = false;
         has_dd_escalated = false;
+        has_interval_roots = false;
+        has_first_root = false;
         dd_escalated_polys = 0;
         warm_stats = {};
     }

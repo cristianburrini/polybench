@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .adapter import MultiLaneResponse, RootStatus, SolverMetadata
+from .adapter import EvalMode, MultiLaneResponse, RootStatus, SolverMetadata
 from .format import DatasetKind, HeaderFlags, LoadedDataset
 
 
@@ -210,6 +210,13 @@ class ForwardAccuracyEvaluator(IEvaluator):
     def __init__(self, fail_thresh: float = 1e-4) -> None:
         self.fail_thresh = fail_thresh
 
+    def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
+        return (
+            resp.eval_mode not in (EvalMode.REAL_INTERVAL, EvalMode.FIRST_ROOT)
+            and not resp.has_interval_roots
+            and resp.first_root is None
+        )
+
     def evaluate_dataset(
         self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
         out: DatasetMetrics, failures: List[FailureRecord]
@@ -272,6 +279,13 @@ class BackwardStabilityEvaluator(IEvaluator):
     def __init__(self, fail_thresh: float = 1e-10) -> None:
         self.fail_thresh = fail_thresh
 
+    def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
+        return (
+            resp.eval_mode not in (EvalMode.REAL_INTERVAL, EvalMode.FIRST_ROOT)
+            and not resp.has_interval_roots
+            and resp.first_root is None
+        )
+
     def evaluate_dataset(
         self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
         out: DatasetMetrics, failures: List[FailureRecord]
@@ -318,7 +332,14 @@ class RealRootEvaluator(IEvaluator):
     name = "RealRootEvaluator"
 
     def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
-        return (not ds.header.is_complex_coeffs) and (resp.nreal is not None) and bool(ds.header.flags & HeaderFlags.HAS_EXACT_NREAL)
+        return (
+            (not ds.header.is_complex_coeffs)
+            and (resp.nreal is not None)
+            and not resp.has_interval_roots
+            and resp.first_root is None
+            and resp.eval_mode not in (EvalMode.REAL_INTERVAL, EvalMode.FIRST_ROOT)
+            and bool(ds.header.flags & HeaderFlags.HAS_EXACT_NREAL)
+        )
 
     def evaluate_dataset(
         self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
@@ -373,6 +394,188 @@ class RealRootEvaluator(IEvaluator):
         active = [d for d in per_dataset if not d.skipped]
         out_agg["nreal_mismatch_count"] = sum(d.scalars.get("nreal_mismatch_count", 0.0) for d in active)
         out_agg["nreal_well_cond_mismatches"] = sum(d.scalars.get("nreal_well_cond_mismatches", 0.0) for d in active)
+
+
+class IntervalRealRootEvaluator(IEvaluator):
+    name = "IntervalRealRootEvaluator"
+
+    def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
+        return (
+            (not ds.header.is_complex_coeffs)
+            and (resp.nreal is not None)
+            and (resp.has_interval_roots or resp.eval_mode == EvalMode.REAL_INTERVAL)
+        )
+
+    def evaluate_dataset(
+        self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
+        out: DatasetMetrics, failures: List[FailureRecord]
+    ) -> None:
+        assert resp.nreal is not None
+        tmin, tmax = resp.interval_min, resp.interval_max
+        eps_bnd = 1e-12 * max(1.0, abs(tmin), abs(tmax))
+        matches, mismatches, wc_mismatches, non_finite = 0, 0, 0, 0
+        fwd_errs: List[float] = []
+        bwd_errs: List[float] = []
+
+        for i in range(ds.num_polys):
+            r0, r1 = int(ds.poly_root_index[i]), int(ds.poly_root_index[i + 1])
+            ref = ds.oracle_roots_dd[r0:r1]
+            ref_r: List[float] = []
+            singular_or_boundary = False
+            for k in range(r1 - r0):
+                re = float(ref[k, 0] + ref[k, 1])
+                im = float(ref[k, 2] + ref[k, 3])
+                mag = max(1.0, math.hypot(re, im))
+                if abs(im) <= 1e-12 * mag:
+                    if tmin - eps_bnd <= re <= tmax + eps_bnd:
+                        ref_r.append(re)
+                        if abs(re - tmin) < 1e-5 or abs(re - tmax) < 1e-5:
+                            singular_or_boundary = True
+                        if ds.oracle_kappa is not None and float(ds.oracle_kappa[r0 + k]) > 1e8:
+                            singular_or_boundary = True
+                elif abs(im) < 1e-3 * mag and tmin - 1e-3 <= re <= tmax + 1e-3:
+                    singular_or_boundary = True
+            ref_r.sort()
+
+            got_n = max(0, min(int(resp.nreal[i]), len(resp.roots[i])))
+            got_r: List[float] = []
+            any_nf = False
+            poly_bwd = 0.0
+            for k in range(got_n):
+                x = float(resp.roots[i][k].real)
+                if not math.isfinite(x):
+                    any_nf = True
+                else:
+                    got_r.append(x)
+                    poly_bwd = max(poly_bwd, normwise_bwd_err(ds.coeffs_f64[i], complex(x, 0.0)))
+            if any_nf:
+                non_finite += 1
+                _add_failure(failures, ds, i, self.name, "Non-finite interval root produced")
+                continue
+            if got_r:
+                bwd_errs.append(poly_bwd)
+            got_r.sort()
+
+            if len(got_r) == len(ref_r):
+                matches += 1
+                if got_r:
+                    fwd_errs.append(max(abs(g - rf) / max(1.0, abs(rf)) for g, rf in zip(got_r, ref_r)))
+            else:
+                mismatches += 1
+                if not singular_or_boundary:
+                    wc_mismatches += 1
+                    _add_failure(failures, ds, i, self.name, f"interval nreal mismatch: got {len(got_r)}, expected {len(ref_r)}")
+
+        fs = np.sort(fwd_errs) if fwd_errs else np.array([], dtype=np.float64)
+        bs = np.sort(bwd_errs) if bwd_errs else np.array([], dtype=np.float64)
+        out.scalars["interval_nreal_exact_match_rate"] = (matches / ds.num_polys) if ds.num_polys else 1.0
+        out.scalars["interval_nreal_mismatch_count"] = float(mismatches)
+        out.scalars["interval_nreal_well_cond_mismatches"] = float(wc_mismatches)
+        out.scalars["nreal_well_cond_mismatches"] = float(wc_mismatches)
+        out.scalars["interval_fwd_p50"] = float(np.quantile(fs, 0.50)) if len(fs) else 0.0
+        out.scalars["interval_fwd_p90"] = float(np.quantile(fs, 0.90)) if len(fs) else 0.0
+        out.scalars["interval_fwd_p99"] = float(np.quantile(fs, 0.99)) if len(fs) else 0.0
+        out.scalars["interval_fwd_max"] = float(fs[-1]) if len(fs) else 0.0
+        out.scalars["interval_bwd_p50"] = float(np.quantile(bs, 0.50)) if len(bs) else 0.0
+        out.scalars["interval_bwd_p90"] = float(np.quantile(bs, 0.90)) if len(bs) else 0.0
+        out.scalars["interval_bwd_p99"] = float(np.quantile(bs, 0.99)) if len(bs) else 0.0
+        out.scalars["interval_bwd_max"] = float(bs[-1]) if len(bs) else 0.0
+        out.scalars["non_finite_count"] = float(non_finite)
+
+    def aggregate(self, per_dataset: List[DatasetMetrics], out_agg: Dict[str, float]) -> None:
+        active = [d for d in per_dataset if not d.skipped]
+        out_agg["interval_nreal_mismatch_count"] = sum(d.scalars.get("interval_nreal_mismatch_count", 0.0) for d in active)
+        out_agg["interval_nreal_well_cond_mismatches"] = sum(d.scalars.get("interval_nreal_well_cond_mismatches", 0.0) for d in active)
+        out_agg["interval_fwd_max"] = max((d.scalars.get("interval_fwd_max", 0.0) for d in active), default=0.0)
+        out_agg["non_finite_count"] = sum(d.scalars.get("non_finite_count", 0.0) for d in active)
+
+
+class FirstRootEvaluator(IEvaluator):
+    name = "FirstRootEvaluator"
+
+    def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
+        return (not ds.header.is_complex_coeffs) and (resp.first_root is not None) and (resp.hit_mask is not None)
+
+    def evaluate_dataset(
+        self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
+        out: DatasetMetrics, failures: List[FailureRecord]
+    ) -> None:
+        assert resp.first_root is not None and resp.hit_mask is not None
+        tmin, tmax = resp.interval_min, resp.interval_max
+        eps_bnd = 1e-12 * max(1.0, abs(tmin), abs(tmax))
+        exp_hits, got_hits = 0, 0
+        fm, fm_wc, fh, fh_wc, non_finite = 0, 0, 0, 0, 0
+        fwd_errs: List[float] = []
+        bwd_errs: List[float] = []
+
+        for i in range(ds.num_polys):
+            r0, r1 = int(ds.poly_root_index[i]), int(ds.poly_root_index[i + 1])
+            ref = ds.oracle_roots_dd[r0:r1]
+            t_ref: Optional[float] = None
+            singular_or_boundary = False
+            for k in range(r1 - r0):
+                re = float(ref[k, 0] + ref[k, 1])
+                im = float(ref[k, 2] + ref[k, 3])
+                mag = max(1.0, math.hypot(re, im))
+                if abs(im) <= 1e-12 * mag:
+                    if tmin - eps_bnd <= re <= tmax + eps_bnd:
+                        if t_ref is None or re < t_ref:
+                            t_ref = re
+                        if abs(re - tmin) < 1e-5 or abs(re - tmax) < 1e-5:
+                            singular_or_boundary = True
+                        if ds.oracle_kappa is not None and float(ds.oracle_kappa[r0 + k]) > 1e8:
+                            singular_or_boundary = True
+                elif abs(im) < 1e-3 * mag and tmin - 1e-3 <= re <= tmax + 1e-3:
+                    singular_or_boundary = True
+
+            if t_ref is not None:
+                exp_hits += 1
+            hit = bool(resp.hit_mask[i])
+            if hit:
+                got_hits += 1
+                t_got = float(resp.first_root[i])
+                if not math.isfinite(t_got):
+                    non_finite += 1
+                    _add_failure(failures, ds, i, self.name, "Non-finite first_root produced on hit")
+                    continue
+                bwd_errs.append(normwise_bwd_err(ds.coeffs_f64[i], complex(t_got, 0.0)))
+                if t_ref is not None:
+                    fwd_errs.append(abs(t_got - t_ref) / max(1.0, abs(t_ref)))
+                else:
+                    fh += 1
+                    if not singular_or_boundary:
+                        fh_wc += 1
+                        _add_failure(failures, ds, i, self.name, f"False hit at t={t_got:.3e}")
+            elif t_ref is not None:
+                fm += 1
+                if not singular_or_boundary:
+                    fm_wc += 1
+                    _add_failure(failures, ds, i, self.name, f"False miss (expected t={t_ref:.3e})")
+
+        fs = np.sort(fwd_errs) if fwd_errs else np.array([], dtype=np.float64)
+        bs = np.sort(bwd_errs) if bwd_errs else np.array([], dtype=np.float64)
+        n = ds.num_polys
+        out.scalars["hit_rate"] = (got_hits / n) if n else 0.0
+        out.scalars["expected_hit_rate"] = (exp_hits / n) if n else 0.0
+        out.scalars["false_miss_count"] = float(fm)
+        out.scalars["false_miss_well_cond_count"] = float(fm_wc)
+        out.scalars["false_hit_count"] = float(fh)
+        out.scalars["false_hit_well_cond_count"] = float(fh_wc)
+        out.scalars["first_root_fwd_p50"] = float(np.quantile(fs, 0.50)) if len(fs) else 0.0
+        out.scalars["first_root_fwd_p90"] = float(np.quantile(fs, 0.90)) if len(fs) else 0.0
+        out.scalars["first_root_fwd_p99"] = float(np.quantile(fs, 0.99)) if len(fs) else 0.0
+        out.scalars["first_root_fwd_max"] = float(fs[-1]) if len(fs) else 0.0
+        out.scalars["first_root_bwd_p50"] = float(np.quantile(bs, 0.50)) if len(bs) else 0.0
+        out.scalars["first_root_bwd_p90"] = float(np.quantile(bs, 0.90)) if len(bs) else 0.0
+        out.scalars["first_root_bwd_p99"] = float(np.quantile(bs, 0.99)) if len(bs) else 0.0
+        out.scalars["first_root_bwd_max"] = float(bs[-1]) if len(bs) else 0.0
+        out.scalars["non_finite_count"] = float(non_finite)
+
+    def aggregate(self, per_dataset: List[DatasetMetrics], out_agg: Dict[str, float]) -> None:
+        active = [d for d in per_dataset if not d.skipped]
+        for k in ("false_miss_count", "false_miss_well_cond_count", "false_hit_count", "false_hit_well_cond_count", "non_finite_count"):
+            out_agg[k] = sum(d.scalars.get(k, 0.0) for d in active)
+        out_agg["first_root_fwd_max"] = max((d.scalars.get("first_root_fwd_max", 0.0) for d in active), default=0.0)
 
 
 class CertificationSoundnessEvaluator(IEvaluator):

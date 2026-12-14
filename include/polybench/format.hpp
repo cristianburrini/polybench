@@ -99,14 +99,18 @@ enum CapabilityBits : CapabilityMask {
     CAP_REAL_ONLY      = 1u << 1,
     CAP_WARM_STATE     = 1u << 2,
     CAP_CERTIFIED      = 1u << 3,
-    CAP_DIAGNOSED      = 1u << 4
+    CAP_DIAGNOSED      = 1u << 4,
+    CAP_INTERVAL       = 1u << 5,
+    CAP_FIRST_ROOT     = 1u << 6
 };
 
 enum class EvalMode : std::uint8_t {
-    STANDARD  = 0,
-    REAL_ONLY = 1,
-    CERTIFIED = 2,
-    DIAGNOSED = 3
+    STANDARD      = 0,
+    REAL_ONLY     = 1,
+    CERTIFIED     = 2,
+    DIAGNOSED     = 3,
+    REAL_INTERVAL = 4,
+    FIRST_ROOT    = 5
 };
 
 enum class LayoutPreference : std::uint8_t {

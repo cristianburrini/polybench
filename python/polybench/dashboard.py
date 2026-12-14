@@ -37,6 +37,7 @@ SCENARIO_CLASSES: List[Tuple[str, str]] = [
     ("ill_cond_clusters", "12. Ill-Conditioned, Clusters & Multiplicity"),
     ("industry_classics", "13. Industry Classic Suites (Jenkins–Traub & MPSolve)"),
     ("tier3_mp", "14. Tier-3 Multiprecision (Aurentz 1–20, deg 5..252)"),
+    ("graphics_raytracing", "15. Graphics & Ray-Tracing [0, 1] (Torus, Grazing, Bézier, CCD)"),
 ]
 
 SCENARIO_LABELS: Dict[str, str] = dict(SCENARIO_CLASSES)
@@ -74,6 +75,8 @@ def classify_dataset(dataset_id: str, tags: Sequence[str] = ()) -> str:
     tset = {t.lower() for t in tags}
     if "toms_table1" in did or "table1" in did:
         return "toms_table1"
+    if did.startswith("gfx_") or "graphics" in tset or "ray_tracing" in tset:
+        return "graphics_raytracing"
     if did.startswith("quartic_sample_") or did.startswith("perf_quartic_real"):
         return "quartic_samples"
     if "near_biquad" in did:
@@ -193,12 +196,12 @@ def summarize_report_to_snapshot(
             ns_p90_vals = [it.get("metrics", {}).get("ns_per_poly_p90") for it in items]
             ns_p99_vals = [it.get("metrics", {}).get("ns_per_poly_p99") for it in items]
             win_vals = [it.get("metrics", {}).get("timed_window_ms") for it in items]
-            bwd_p50_vals = [it.get("metrics", {}).get("bwd_p50", it.get("metrics", {}).get("bwd_median")) for it in items]
-            bwd_p99_vals = [it.get("metrics", {}).get("bwd_p99") for it in items]
-            bwd_vals = [it.get("metrics", {}).get("bwd_max") for it in items]
-            fwd_p50_vals = [it.get("metrics", {}).get("fwd_p50", it.get("metrics", {}).get("fwd_median", it.get("metrics", {}).get("real_fwd_p50"))) for it in items]
-            fwd_p99_vals = [it.get("metrics", {}).get("fwd_p99", it.get("metrics", {}).get("real_fwd_p99")) for it in items]
-            fwd_vals = [it.get("metrics", {}).get("fwd_max", it.get("metrics", {}).get("real_fwd_max")) for it in items]
+            bwd_p50_vals = [it.get("metrics", {}).get("bwd_p50", it.get("metrics", {}).get("bwd_median", it.get("metrics", {}).get("first_root_bwd_p50", it.get("metrics", {}).get("interval_bwd_p50")))) for it in items]
+            bwd_p99_vals = [it.get("metrics", {}).get("bwd_p99", it.get("metrics", {}).get("first_root_bwd_p99", it.get("metrics", {}).get("interval_bwd_p99"))) for it in items]
+            bwd_vals = [it.get("metrics", {}).get("bwd_max", it.get("metrics", {}).get("first_root_bwd_max", it.get("metrics", {}).get("interval_bwd_max"))) for it in items]
+            fwd_p50_vals = [it.get("metrics", {}).get("fwd_p50", it.get("metrics", {}).get("fwd_median", it.get("metrics", {}).get("first_root_fwd_p50", it.get("metrics", {}).get("interval_fwd_p50", it.get("metrics", {}).get("real_fwd_p50"))))) for it in items]
+            fwd_p99_vals = [it.get("metrics", {}).get("fwd_p99", it.get("metrics", {}).get("first_root_fwd_p99", it.get("metrics", {}).get("interval_fwd_p99", it.get("metrics", {}).get("real_fwd_p99")))) for it in items]
+            fwd_vals = [it.get("metrics", {}).get("fwd_max", it.get("metrics", {}).get("first_root_fwd_max", it.get("metrics", {}).get("interval_fwd_max", it.get("metrics", {}).get("real_fwd_max")))) for it in items]
             warm_vals = [it.get("metrics", {}).get("warm_hit_rate_pct") for it in items if "warm_hit_rate_pct" in it.get("metrics", {})]
             cert_vals = [it.get("metrics", {}).get("certification_rate") for it in items if "certification_rate" in it.get("metrics", {})]
             nreal_mm = sum(float(it.get("metrics", {}).get("nreal_well_cond_mismatches", 0.0)) for it in items)

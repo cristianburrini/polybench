@@ -289,8 +289,11 @@ class ForwardAccuracyEvaluator : public IEvaluator {
 public:
     explicit ForwardAccuracyEvaluator(double fail_thresh = 1e-4) : fail_thresh_(fail_thresh) {}
     std::string name() const override { return "ForwardAccuracyEvaluator"; }
-    bool supports(const LoadedDataset&, const SolverMetadata&, const MultiLaneResponse&, bool) const override {
-        return true;
+    bool supports(const LoadedDataset&, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
+        return resp.eval_mode != EvalMode::REAL_INTERVAL &&
+               resp.eval_mode != EvalMode::FIRST_ROOT &&
+               !resp.has_interval_roots &&
+               !resp.has_first_root;
     }
 
     void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
@@ -389,8 +392,11 @@ class BackwardStabilityEvaluator : public IEvaluator {
 public:
     explicit BackwardStabilityEvaluator(double bwd_fail_thresh = 1e-10) : fail_thresh_(bwd_fail_thresh) {}
     std::string name() const override { return "BackwardStabilityEvaluator"; }
-    bool supports(const LoadedDataset&, const SolverMetadata&, const MultiLaneResponse&, bool) const override {
-        return true;
+    bool supports(const LoadedDataset&, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
+        return resp.eval_mode != EvalMode::REAL_INTERVAL &&
+               resp.eval_mode != EvalMode::FIRST_ROOT &&
+               !resp.has_interval_roots &&
+               !resp.has_first_root;
     }
 
     void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
@@ -455,7 +461,13 @@ class RealRootEvaluator : public IEvaluator {
 public:
     std::string name() const override { return "RealRootEvaluator"; }
     bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
-        return !ds.header.is_complex_coeffs && resp.has_nreal && ((ds.header.flags & FLAG_HAS_EXACT_NREAL) != 0);
+        return !ds.header.is_complex_coeffs &&
+               resp.has_nreal &&
+               !resp.has_interval_roots &&
+               !resp.has_first_root &&
+               resp.eval_mode != EvalMode::REAL_INTERVAL &&
+               resp.eval_mode != EvalMode::FIRST_ROOT &&
+               ((ds.header.flags & FLAG_HAS_EXACT_NREAL) != 0);
     }
 
     void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
@@ -530,6 +542,274 @@ public:
         }
         out.scalars["nreal_mismatch_count"] = mm;
         out.scalars["nreal_well_cond_mismatches"] = wc_mm;
+    }
+};
+
+// ---------------- 3b. IntervalRealRootEvaluator (Graphics / [t_min, t_max]) ----------------
+
+class IntervalRealRootEvaluator : public IEvaluator {
+public:
+    std::string name() const override { return "IntervalRealRootEvaluator"; }
+    bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
+        return !ds.header.is_complex_coeffs && resp.has_nreal &&
+               (resp.has_interval_roots || resp.eval_mode == EvalMode::REAL_INTERVAL);
+    }
+
+    void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
+                          const TimingStats&, DatasetMetrics& out, FailureCollector& failures) const override {
+        std::size_t N = ds.num_polys();
+        const double tmin = resp.interval_min;
+        const double tmax = resp.interval_max;
+        const double eps_im = 1e-12;
+        const double eps_bnd = 1e-12 * std::max(1.0, std::max(std::fabs(tmin), std::fabs(tmax)));
+
+        std::size_t matches = 0, mismatches = 0, well_cond_mismatches = 0, non_finite = 0;
+        std::vector<double> fwd_errs, bwd_errs;
+        fwd_errs.reserve(N);
+        bwd_errs.reserve(N);
+
+        for (std::size_t i = 0; i < N; ++i) {
+            std::size_t D = ds.records[i].degree;
+            std::size_t c0 = ds.poly_coeff_index[i];
+            std::size_t r0 = ds.poly_root_index[i], r1 = ds.poly_root_index[i + 1];
+
+            std::vector<double> ref_r;
+            bool singular_or_boundary = false;
+            for (std::size_t r = r0; r < r1; ++r) {
+                double re = ds.oracle_roots_dd[r].re();
+                double im = ds.oracle_roots_dd[r].im();
+                double mag = std::max(1.0, dd_abs(ds.oracle_roots_dd[r]));
+                if (std::fabs(im) <= eps_im * mag) {
+                    if (re >= tmin - eps_bnd && re <= tmax + eps_bnd) {
+                        ref_r.push_back(re);
+                        if (std::fabs(re - tmin) < 1e-5 || std::fabs(re - tmax) < 1e-5) {
+                            singular_or_boundary = true;
+                        }
+                        if (!ds.oracle_kappa.empty() && ds.oracle_kappa[r] > 1e8) {
+                            singular_or_boundary = true;
+                        }
+                    }
+                } else if (std::fabs(im) < 1e-3 * mag && re >= tmin - 1e-3 && re <= tmax + 1e-3) {
+                    // Near-tangent complex conjugate pair close to [tmin, tmax]
+                    singular_or_boundary = true;
+                }
+            }
+            std::sort(ref_r.begin(), ref_r.end());
+
+            int got_n = resp.nreal[i];
+            if (got_n < 0) got_n = 0;
+            if (static_cast<std::size_t>(got_n) > D) got_n = static_cast<int>(D);
+
+            std::vector<double> got_r;
+            got_r.reserve(static_cast<std::size_t>(got_n));
+            const auto* z = resp.poly_roots(i);
+            bool any_nf = false;
+            double poly_bwd = 0.0;
+            for (int k = 0; k < got_n; ++k) {
+                double x = z[k].real();
+                if (!std::isfinite(x)) {
+                    any_nf = true;
+                } else {
+                    got_r.push_back(x);
+                    double b = detail::normwise_bwd_err(ds.coeffs_real_f64.data() + c0, D, {x, 0.0});
+                    if (b > poly_bwd) poly_bwd = b;
+                }
+            }
+            if (any_nf) {
+                ++non_finite;
+                failures.add(ds, i, name(), "Non-finite interval root produced");
+                continue;
+            }
+            if (!got_r.empty()) bwd_errs.push_back(poly_bwd);
+            std::sort(got_r.begin(), got_r.end());
+
+            if (got_r.size() == ref_r.size()) {
+                ++matches;
+                if (!got_r.empty()) {
+                    double poly_e = 0.0;
+                    for (std::size_t k = 0; k < got_r.size(); ++k) {
+                        double e = std::fabs(got_r[k] - ref_r[k]) / std::max(1.0, std::fabs(ref_r[k]));
+                        if (e > poly_e) poly_e = e;
+                    }
+                    fwd_errs.push_back(poly_e);
+                }
+            } else {
+                ++mismatches;
+                if (!singular_or_boundary) {
+                    ++well_cond_mismatches;
+                    failures.add(ds, i, name(),
+                                 "interval nreal mismatch on [" + std::to_string(tmin) + "," + std::to_string(tmax) +
+                                 "]: got " + std::to_string(got_r.size()) +
+                                 ", expected " + std::to_string(ref_r.size()));
+                }
+            }
+        }
+
+        std::sort(fwd_errs.begin(), fwd_errs.end());
+        std::sort(bwd_errs.begin(), bwd_errs.end());
+        out.scalars["interval_nreal_exact_match_rate"] = N > 0 ? static_cast<double>(matches) / static_cast<double>(N) : 1.0;
+        out.scalars["interval_nreal_mismatch_count"] = static_cast<double>(mismatches);
+        out.scalars["interval_nreal_well_cond_mismatches"] = static_cast<double>(well_cond_mismatches);
+        out.scalars["nreal_well_cond_mismatches"] = static_cast<double>(well_cond_mismatches);
+        out.scalars["interval_fwd_p50"] = detail::quantile_sorted(fwd_errs, 0.50);
+        out.scalars["interval_fwd_p90"] = detail::quantile_sorted(fwd_errs, 0.90);
+        out.scalars["interval_fwd_p99"] = detail::quantile_sorted(fwd_errs, 0.99);
+        out.scalars["interval_fwd_max"] = fwd_errs.empty() ? 0.0 : fwd_errs.back();
+        out.scalars["interval_bwd_p50"] = detail::quantile_sorted(bwd_errs, 0.50);
+        out.scalars["interval_bwd_p90"] = detail::quantile_sorted(bwd_errs, 0.90);
+        out.scalars["interval_bwd_p99"] = detail::quantile_sorted(bwd_errs, 0.99);
+        out.scalars["interval_bwd_max"] = bwd_errs.empty() ? 0.0 : bwd_errs.back();
+        out.scalars["non_finite_count"] = static_cast<double>(non_finite);
+    }
+
+    void aggregate(const std::vector<DatasetMetrics>& per_dataset, AggregateMetrics& out) const override {
+        double mm = 0.0, wc = 0.0, nf = 0.0, fmax = 0.0;
+        for (const auto& d : per_dataset) {
+            if (d.skipped) continue;
+            auto it = d.scalars.find("interval_nreal_mismatch_count");
+            if (it != d.scalars.end()) mm += it->second;
+            auto it2 = d.scalars.find("interval_nreal_well_cond_mismatches");
+            if (it2 != d.scalars.end()) wc += it2->second;
+            auto it3 = d.scalars.find("interval_fwd_max");
+            if (it3 != d.scalars.end() && it3->second > fmax) fmax = it3->second;
+            auto it4 = d.scalars.find("non_finite_count");
+            if (it4 != d.scalars.end()) nf += it4->second;
+        }
+        out.scalars["interval_nreal_mismatch_count"] = mm;
+        out.scalars["interval_nreal_well_cond_mismatches"] = wc;
+        out.scalars["interval_fwd_max"] = fmax;
+        out.scalars["non_finite_count"] = nf;
+    }
+};
+
+// ---------------- 3c. FirstRootEvaluator (Ray-Tracing Nearest Hit on [t_min, t_max]) ----------------
+
+class FirstRootEvaluator : public IEvaluator {
+public:
+    std::string name() const override { return "FirstRootEvaluator"; }
+    bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
+        return !ds.header.is_complex_coeffs && resp.has_first_root;
+    }
+
+    void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
+                          const TimingStats&, DatasetMetrics& out, FailureCollector& failures) const override {
+        std::size_t N = ds.num_polys();
+        const double tmin = resp.interval_min;
+        const double tmax = resp.interval_max;
+        const double eps_im = 1e-12;
+        const double eps_bnd = 1e-12 * std::max(1.0, std::max(std::fabs(tmin), std::fabs(tmax)));
+
+        std::size_t exp_hits = 0, got_hits = 0;
+        std::size_t false_miss = 0, false_miss_wc = 0;
+        std::size_t false_hit = 0, false_hit_wc = 0;
+        std::size_t non_finite = 0;
+        std::vector<double> fwd_errs, bwd_errs;
+        fwd_errs.reserve(N);
+        bwd_errs.reserve(N);
+
+        for (std::size_t i = 0; i < N; ++i) {
+            std::size_t D = ds.records[i].degree;
+            std::size_t c0 = ds.poly_coeff_index[i];
+            std::size_t r0 = ds.poly_root_index[i], r1 = ds.poly_root_index[i + 1];
+
+            bool has_ref = false;
+            double t_ref = std::numeric_limits<double>::infinity();
+            bool singular_or_boundary = false;
+            for (std::size_t r = r0; r < r1; ++r) {
+                double re = ds.oracle_roots_dd[r].re();
+                double im = ds.oracle_roots_dd[r].im();
+                double mag = std::max(1.0, dd_abs(ds.oracle_roots_dd[r]));
+                if (std::fabs(im) <= eps_im * mag) {
+                    if (re >= tmin - eps_bnd && re <= tmax + eps_bnd) {
+                        if (!has_ref || re < t_ref) {
+                            has_ref = true;
+                            t_ref = re;
+                        }
+                        if (std::fabs(re - tmin) < 1e-5 || std::fabs(re - tmax) < 1e-5) {
+                            singular_or_boundary = true;
+                        }
+                        if (!ds.oracle_kappa.empty() && ds.oracle_kappa[r] > 1e8) {
+                            singular_or_boundary = true;
+                        }
+                    }
+                } else if (std::fabs(im) < 1e-3 * mag && re >= tmin - 1e-3 && re <= tmax + 1e-3) {
+                    singular_or_boundary = true;
+                }
+            }
+
+            if (has_ref) ++exp_hits;
+            bool hit = (resp.hit_mask[i] != 0u);
+            if (hit) ++got_hits;
+
+            if (hit) {
+                double t_got = resp.first_root[i];
+                if (!std::isfinite(t_got)) {
+                    ++non_finite;
+                    failures.add(ds, i, name(), "Non-finite first_root produced on hit");
+                    continue;
+                }
+                double b = detail::normwise_bwd_err(ds.coeffs_real_f64.data() + c0, D, {t_got, 0.0});
+                bwd_errs.push_back(b);
+                if (has_ref) {
+                    double e = std::fabs(t_got - t_ref) / std::max(1.0, std::fabs(t_ref));
+                    fwd_errs.push_back(e);
+                } else {
+                    ++false_hit;
+                    if (!singular_or_boundary) {
+                        ++false_hit_wc;
+                        failures.add(ds, i, name(), "False hit at t=" + detail::fmt_sci(t_got) + " (expected miss)");
+                    }
+                }
+            } else if (has_ref) {
+                ++false_miss;
+                if (!singular_or_boundary) {
+                    ++false_miss_wc;
+                    failures.add(ds, i, name(), "False miss (expected first root t=" + detail::fmt_sci(t_ref) + ")");
+                }
+            }
+        }
+
+        std::sort(fwd_errs.begin(), fwd_errs.end());
+        std::sort(bwd_errs.begin(), bwd_errs.end());
+        out.scalars["hit_rate"] = N > 0 ? static_cast<double>(got_hits) / static_cast<double>(N) : 0.0;
+        out.scalars["expected_hit_rate"] = N > 0 ? static_cast<double>(exp_hits) / static_cast<double>(N) : 0.0;
+        out.scalars["false_miss_count"] = static_cast<double>(false_miss);
+        out.scalars["false_miss_well_cond_count"] = static_cast<double>(false_miss_wc);
+        out.scalars["false_hit_count"] = static_cast<double>(false_hit);
+        out.scalars["false_hit_well_cond_count"] = static_cast<double>(false_hit_wc);
+        out.scalars["first_root_fwd_p50"] = detail::quantile_sorted(fwd_errs, 0.50);
+        out.scalars["first_root_fwd_p90"] = detail::quantile_sorted(fwd_errs, 0.90);
+        out.scalars["first_root_fwd_p99"] = detail::quantile_sorted(fwd_errs, 0.99);
+        out.scalars["first_root_fwd_max"] = fwd_errs.empty() ? 0.0 : fwd_errs.back();
+        out.scalars["first_root_bwd_p50"] = detail::quantile_sorted(bwd_errs, 0.50);
+        out.scalars["first_root_bwd_p90"] = detail::quantile_sorted(bwd_errs, 0.90);
+        out.scalars["first_root_bwd_p99"] = detail::quantile_sorted(bwd_errs, 0.99);
+        out.scalars["first_root_bwd_max"] = bwd_errs.empty() ? 0.0 : bwd_errs.back();
+        out.scalars["non_finite_count"] = static_cast<double>(non_finite);
+    }
+
+    void aggregate(const std::vector<DatasetMetrics>& per_dataset, AggregateMetrics& out) const override {
+        double fm = 0.0, fm_wc = 0.0, fh = 0.0, fh_wc = 0.0, nf = 0.0, fmax = 0.0;
+        for (const auto& d : per_dataset) {
+            if (d.skipped) continue;
+            auto add = [&](const char* k, double& dst) {
+                auto it = d.scalars.find(k);
+                if (it != d.scalars.end()) dst += it->second;
+            };
+            add("false_miss_count", fm);
+            add("false_miss_well_cond_count", fm_wc);
+            add("false_hit_count", fh);
+            add("false_hit_well_cond_count", fh_wc);
+            add("non_finite_count", nf);
+            auto it = d.scalars.find("first_root_fwd_max");
+            if (it != d.scalars.end() && it->second > fmax) fmax = it->second;
+        }
+        out.scalars["false_miss_count"] = fm;
+        out.scalars["false_miss_well_cond_count"] = fm_wc;
+        out.scalars["false_hit_count"] = fh;
+        out.scalars["false_hit_well_cond_count"] = fh_wc;
+        out.scalars["first_root_fwd_max"] = fmax;
+        out.scalars["non_finite_count"] = nf;
     }
 };
 

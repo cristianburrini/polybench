@@ -26,6 +26,8 @@ struct GatePolicy {
     double max_rouche_failures = 0.0;     // default: 0 Rouché bijection failures allowed
     double min_nreal_match_rate = -1.0;
     double min_warm_hit_rate_pct = -1.0;
+    double max_false_misses = -1.0;
+    double max_false_hits = -1.0;
 
     bool evaluate(const DatasetMetrics& m, std::string& reason_out) const {
         auto check_le = [&](const char* key, double lim) -> bool {
@@ -60,6 +62,8 @@ struct GatePolicy {
         }
         if (!check_ge("nreal_exact_match_rate", min_nreal_match_rate)) return false;
         if (!check_ge("warm_hit_rate_pct", min_warm_hit_rate_pct)) return false;
+        if (!check_le("false_miss_well_cond_count", max_false_misses)) return false;
+        if (!check_le("false_hit_well_cond_count", max_false_hits)) return false;
         return true;
     }
 };
@@ -110,6 +114,8 @@ public:
         evaluators_.push_back(std::make_shared<ForwardAccuracyEvaluator>());
         evaluators_.push_back(std::make_shared<BackwardStabilityEvaluator>());
         evaluators_.push_back(std::make_shared<RealRootEvaluator>());
+        evaluators_.push_back(std::make_shared<IntervalRealRootEvaluator>());
+        evaluators_.push_back(std::make_shared<FirstRootEvaluator>());
         evaluators_.push_back(std::make_shared<CertificationSoundnessEvaluator>());
         evaluators_.push_back(std::make_shared<DiagnosticsCalibrationEvaluator>());
         evaluators_.push_back(std::make_shared<WarmStartEvaluator>());
@@ -202,7 +208,8 @@ public:
                     auto ct0 = std::chrono::steady_clock::now();
                     for (int it = 0; it < cal_iters; ++it) {
                         st = adapter.solve(req, resp);
-                        if (!resp.roots.empty()) sink += resp.roots[0].real();
+                        if (resp.has_first_root && !resp.first_root.empty()) sink += resp.first_root[0];
+                        else if (!resp.roots.empty()) sink += resp.roots[0].real();
                     }
                     auto ct1 = std::chrono::steady_clock::now();
                     cal_ms = std::chrono::duration<double, std::milli>(ct1 - ct0).count();
@@ -224,7 +231,8 @@ public:
                 auto t0 = std::chrono::steady_clock::now();
                 for (int it = 0; it < inner_iters; ++it) {
                     st = adapter.solve(req, resp);
-                    if (!resp.roots.empty()) sink += resp.roots[0].real();
+                    if (resp.has_first_root && !resp.first_root.empty()) sink += resp.first_root[0];
+                    else if (!resp.roots.empty()) sink += resp.roots[0].real();
                 }
                 auto t1 = std::chrono::steady_clock::now();
                 double ns = std::chrono::duration<double, std::nano>(t1 - t0).count();

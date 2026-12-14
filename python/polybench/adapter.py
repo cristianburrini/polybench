@@ -19,6 +19,8 @@ class CapabilityBits(IntFlag):
     WARM_STATE = 1 << 2
     CERTIFIED = 1 << 3
     DIAGNOSED = 1 << 4
+    INTERVAL = 1 << 5
+    FIRST_ROOT = 1 << 6
 
 
 CAP_NONE = CapabilityBits.NONE
@@ -27,6 +29,8 @@ CAP_REAL_ONLY = CapabilityBits.REAL_ONLY
 CAP_WARM_STATE = CapabilityBits.WARM_STATE
 CAP_CERTIFIED = CapabilityBits.CERTIFIED
 CAP_DIAGNOSED = CapabilityBits.DIAGNOSED
+CAP_INTERVAL = CapabilityBits.INTERVAL
+CAP_FIRST_ROOT = CapabilityBits.FIRST_ROOT
 
 
 class EvalMode(IntEnum):
@@ -34,6 +38,8 @@ class EvalMode(IntEnum):
     REAL_ONLY = 1
     CERTIFIED = 2
     DIAGNOSED = 3
+    REAL_INTERVAL = 4
+    FIRST_ROOT = 5
 
 
 class SolveStatus(IntEnum):
@@ -54,6 +60,8 @@ class EvalOptions:
     abs_tol: float = 0.0
     target_digits: int = 25
     polish_level: int = 1
+    interval_min: float = 0.0
+    interval_max: float = 1.0
 
 
 @dataclass
@@ -162,6 +170,12 @@ class MultiLaneResponse:
         self.warm_hit_mask: Optional[np.ndarray] = None
         self.dd_escalated_polys: Optional[int] = None
         self.warm_stats = WarmStats()
+        self.interval_min: float = float(req.options.interval_min)
+        self.interval_max: float = float(req.options.interval_max)
+        self.eval_mode: EvalMode = req.mode
+        self.has_interval_roots: bool = False
+        self.first_root: Optional[np.ndarray] = None
+        self.hit_mask: Optional[np.ndarray] = None
 
     def poly_index(self, m: int, t: int) -> int:
         return int(self.lane_offsets[m]) + t
