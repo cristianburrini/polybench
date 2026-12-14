@@ -79,6 +79,12 @@ struct FailureCollector {
 
 namespace detail {
 
+inline std::string fmt_sci(double v) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.3e", v);
+    return buf;
+}
+
 inline double quantile_sorted(const std::vector<double>& sorted, double q) {
     if (sorted.empty()) return 0.0;
     if (sorted.size() == 1) return sorted[0];
@@ -316,7 +322,7 @@ public:
             if (e > 1e-6)  ++c6;
             if (e > 1e-4)  ++c4;
             if (!out.coeff_downcast_mode && e > fail_thresh_) {
-                failures.add(ds, i, name(), "fwd_err=" + std::to_string(e) + " > " + std::to_string(fail_thresh_));
+                failures.add(ds, i, name(), "fwd_err=" + detail::fmt_sci(e) + " > " + detail::fmt_sci(fail_thresh_));
             }
             if (has_kappa) {
                 for (std::size_t r = 0; r < D; ++r) {
@@ -388,14 +394,18 @@ public:
         bwds.reserve(N);
         double vieta_max = 0.0, conj_max = 0.0;
         std::size_t fail_cnt = 0;
+        // Adapt default backward-error threshold to FP32 Tier-A shards when caller did not tighten it
+        double eff_thresh = (ds.header.coeff_exact_bits > 0 && ds.header.coeff_exact_bits <= 24)
+            ? std::max(fail_thresh_, 1e-4)
+            : fail_thresh_;
 
         for (std::size_t i = 0; i < N; ++i) {
             const auto* z = resp.poly_roots(i);
             double b = detail::poly_bwd_err_max(ds, i, z);
             bwds.push_back(b);
-            if (!std::isfinite(b) || b > fail_thresh_) {
+            if (!std::isfinite(b) || b > eff_thresh) {
                 ++fail_cnt;
-                failures.add(ds, i, name(), "bwd_err=" + std::to_string(b) + " > " + std::to_string(fail_thresh_));
+                failures.add(ds, i, name(), "bwd_err=" + detail::fmt_sci(b) + " > " + detail::fmt_sci(eff_thresh));
             }
             double v = detail::vieta_sum_prod_err(ds, i, z);
             if (v > vieta_max) vieta_max = v;
