@@ -74,7 +74,7 @@ from .adapters_generic import (
 from .manifest import DatasetStore, ManifestEntry, build_manifest_from_dir
 from .runner import BenchmarkReport, GatePolicy, Runner, SolverReport, SplitMix64
 
-__version__ = "1.7.1"
+__version__ = "1.7.2"
 
 __all__ = [
     "__version__",

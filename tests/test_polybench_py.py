@@ -643,7 +643,7 @@ def test_executed_notebooks_and_docs_valid():
         assert dp.is_file() and dp.stat().st_size > 500, f"Missing or empty doc: {dp}"
 
     nb_specs = [
-        (repo_root / "notebooks" / "issue_report.ipynb", ["pb-dropzone", "<textarea", "pb-issue-panel", "pb-ds-panel", "pb-case", "pb-tab-card", "pb-export-bar", "<svg "]),
+        (repo_root / "notebooks" / "issue_report.ipynb", ["pb-dropzone", "<textarea", "pb-run-btn"]),
         (repo_root / "notebooks" / "01_api_and_case_analysis.ipynb", ["pb-ds-panel", "pb-case", "pb-tab-card", "pb-export-bar", "<svg "]),
         (repo_root / "notebooks" / "polybench_workbench.ipynb", ["pb-ds-panel", "pb-case", "pb-tab-card", "pb-export-bar", "<svg "]),
     ]
@@ -774,6 +774,125 @@ def test_colab_bootstrap_updates_existing_clone_and_reloads():
         assert "sys.modules" in code_src, (
             f"{rel} must purge cached polybench modules from sys.modules after updating /content/polybench"
         )
+
+
+def test_all_generated_html_javascript_valid_syntax(tmp_path: Path):
+    """Regression test: every inline <script> block emitted by notebook.py and shipped notebooks
+    must be syntactically valid JavaScript (verified via node --check and balanced braces)."""
+    import re
+    import shutil
+
+    repo_root = Path(__file__).resolve().parent.parent
+    shard = tmp_path / "js_quad.pbench"
+    _make_quad_shard(shard, "js_q", lanes=3, steps=1, exact_bits=53)
+    mpath = tmp_path / "manifest.json"
+    assert cli_main(["index", "build", "--dir", str(tmp_path), "--name", "js-v1", "--output", str(mpath)]) == 0
+    store = pb.DatasetStore.from_manifests([mpath])
+    ds = pb.read_pbench_file(shard)
+
+    runner = pb.Runner(evaluators=[pb.ForwardAccuracyEvaluator(), pb.RealRootEvaluator()])
+    rep = runner.run_solver(NumpyQuadBatchAdapter(), [ds], mode="full", capture_cases=True)
+    bundle = pb.IssueBundle.from_dict({
+        "schema_version": 1,
+        "report_title": "JS Check",
+        "solver": {"id": "numpy_roots"},
+        "issues": [{"id": "JS-1", "title": "Check", "datasets": ["js_q"], "case_ids": ["case_m0_t0"]}],
+    })
+    run_res = pb.run_issue_bundle(bundle, store)
+
+    blobs = [
+        ("loader_colab", pb.notebook.render_issue_loader_html(has_colab_backend=True)),
+        ("loader_static", pb.notebook.render_issue_loader_html(has_colab_backend=False)),
+        ("troubleshooting", pb.notebook.render_troubleshooting_html(rep, title="JS Dash")),
+        ("issue_report", pb.notebook.render_issue_report_html(run_res)),
+    ]
+    for rel in ("notebooks/issue_report.ipynb", "notebooks/01_api_and_case_analysis.ipynb", "notebooks/polybench_workbench.ipynb"):
+        nb = json.loads((repo_root / rel).read_text(encoding="utf-8"))
+        joined = "\n".join(
+            "".join(o["data"]["text/html"]) if isinstance(o["data"]["text/html"], list) else o["data"]["text/html"]
+            for c in nb["cells"]
+            for o in c.get("outputs", [])
+            if "text/html" in o.get("data", {})
+        )
+        blobs.append((rel, joined))
+
+    node = shutil.which("node")
+    checked = 0
+    for label, markup in blobs:
+        for idx, (attrs, body) in enumerate(re.findall(r"<script([^>]*)>(.*?)</script>", markup, flags=re.S)):
+            if "application/json" in attrs:
+                json.loads(body)  # Embedded export payload must also be valid JSON
+                continue
+            checked += 1
+            if node:
+                js_file = tmp_path / f"chk_{checked}.js"
+                js_file.write_text(body, encoding="utf-8")
+                res = subprocess.run([node, "--check", str(js_file)], capture_output=True, text=True)
+                assert res.returncode == 0, f"JS SyntaxError in {label} script #{idx}:\n{res.stderr}"
+            else:
+                # Fallback brace balance sanity check when node is not installed
+                assert body.count("{") == body.count("}"), f"Unbalanced braces in {label} script #{idx}"
+    assert checked >= 6
+
+    # Functional end-to-end JS execution test in Node.js simulating a Colab Run button click
+    if node:
+        ldr = pb.notebook.render_issue_loader_html(callback_name="polybench.test_cb", has_colab_backend=True)
+        m_id = re.search(r"id='(pb_ldr_[0-9a-f]+)'", ldr)
+        m_js = re.search(r"<script>(.*?)</script>", ldr, flags=re.S)
+        assert m_id and m_js
+        harness = f"""
+const listeners = {{}};
+const makeEl = (extra={{}}) => ({{
+  value: '', textContent: '', innerHTML: '', disabled: false, style: {{}},
+  addEventListener(ev, fn) {{ (listeners[this._cls + ':' + ev] ||= []).push(fn); }},
+  querySelectorAll() {{ return []; }},
+  ...extra,
+}});
+const els = {{
+  '.pb-dropzone': makeEl({{_cls: 'dz'}}),
+  '.pb-file-input': makeEl({{_cls: 'fi'}}),
+  '.pb-file-status': makeEl({{_cls: 'fs'}}),
+  '.pb-textarea': makeEl({{_cls: 'ta', value: '{{"schema_version":1,"issues":[]}}'}}),
+  '.pb-ref-input': makeEl({{_cls: 'ri', value: 'abc123'}}),
+  '.pb-run-btn': makeEl({{_cls: 'rb'}}),
+  '.pb-run-status': makeEl({{_cls: 'st'}}),
+  '.pb-report-out': makeEl({{_cls: 'out'}}),
+}};
+global.document = {{
+  getElementById(id) {{
+    if (id !== '{m_id.group(1)}') return null;
+    return {{ querySelector: (sel) => els[sel] || null }};
+  }},
+}};
+let invoked = null;
+global.google = {{
+  colab: {{
+    kernel: {{
+      async invokeFunction(name, args) {{
+        invoked = {{ name, args }};
+        return {{ data: {{ 'application/json': {{ ok: true, html: '<div>RENDERED_REPORT</div>', summary: '1 issues (1 reproduced, 0 fixed)' }} }} }};
+      }},
+    }},
+  }},
+}};
+{m_js.group(1)}
+(async () => {{
+  const clicks = listeners['rb:click'] || [];
+  if (clicks.length !== 1) throw new Error('Run button listener not attached');
+  await clicks[0]();
+  await new Promise(r => setTimeout(r, 20));
+  if (!invoked || invoked.name !== 'polybench.test_cb') throw new Error('invokeFunction not called');
+  if (invoked.args[1] !== 'abc123') throw new Error('ref override not passed');
+  if (!els['.pb-report-out'].innerHTML.includes('RENDERED_REPORT')) throw new Error('Report HTML not rendered');
+  if (!els['.pb-run-status'].textContent.includes('Completed:')) throw new Error('Status not updated');
+  console.log('COLAB_LOADER_E2E_OK');
+}})().catch(e => {{ console.error(e); process.exit(1); }});
+"""
+        sim_file = tmp_path / "sim_colab_loader.js"
+        sim_file.write_text(harness, encoding="utf-8")
+        sim = subprocess.run([node, str(sim_file)], capture_output=True, text=True)
+        assert sim.returncode == 0 and "COLAB_LOADER_E2E_OK" in sim.stdout, f"Colab JS simulation failed:\n{sim.stdout}\n{sim.stderr}"
+
 
 
 

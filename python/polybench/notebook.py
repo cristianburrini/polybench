@@ -1598,7 +1598,7 @@ def render_issue_loader_html(
     initial_report_html: str = "",
     has_colab_backend: bool = False,
 ) -> str:
-    """Render an intuitive Drag-and-Drop / File Picker + Multi-Line Textarea loader card
+    """Render a Drag-and-Drop / File Picker + Multi-Line Textarea loader card
     for Google Colab and static preview."""
     lid = f"pb_ldr_{uuid.uuid4().hex[:8]}"
     colab_hint = (
@@ -1606,7 +1606,7 @@ def render_issue_loader_html(
         if has_colab_backend
         else (
             "<div style='margin-top:8px;font-size:0.78rem;color:#64748b;'>"
-            "<em>Interactive drag-and-drop execution activates automatically when running in Google Colab (or JupyterLab with ipywidgets).</em>"
+            "<em>Run the notebook cells in Google Colab (Runtime → Run all) to activate live execution.</em>"
             "</div>"
         )
     )
@@ -1619,7 +1619,7 @@ def render_issue_loader_html(
         "<h3 style='margin:0 0 6px 0;font-size:1.02rem;color:#0f172a;'>Load an Issue Report Bundle</h3>"
         "<p style='margin:0 0 12px 0;font-size:0.83rem;color:#475569;'>"
         "Drop a <code>.json</code> / <code>.txt</code> report file below, choose a file from your computer, "
-        "or paste a <code>pbissue1:...</code> token / JSON bundle into the text box."
+        "or paste a <code>pbissue1:...</code> token / JSON bundle into the text box, then click <strong>Run Issue Report</strong>."
         "</p>"
         "<div class='pb-dropzone' "
         "style='border:2px dashed #94a3b8;border-radius:10px;padding:18px;text-align:center;background:#f8fafc;cursor:pointer;transition:border-color 0.15s,background 0.15s;'>"
@@ -1634,7 +1634,7 @@ def render_issue_loader_html(
         "<div style='margin-top:12px;'>"
         "<label style='display:block;font-size:0.82rem;font-weight:600;color:#334155;margin-bottom:4px;'>"
         "Or paste <code>pbissue1:...</code> token, raw JSON bundle, or HTTPS URL:</label>"
-        "<textarea class='pb-textarea' rows='5' placeholder='Paste pbissue1:... token or full JSON bundle here...' "
+        "<textarea class='pb-textarea' rows='6' placeholder='Paste pbissue1:... token or full JSON bundle here...' "
         "style='width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;"
         "font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.80rem;color:#0f172a;background:#fff;resize:vertical;'></textarea>"
         "</div>"
@@ -1642,9 +1642,7 @@ def render_issue_loader_html(
         "<input type='text' class='pb-ref-input' placeholder='Optional: override solver commit SHA or branch to verify a fix' "
         "style='flex:1 1 260px;padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:0.81rem;color:#0f172a;background:#fff;'/>"
         "<button type='button' class='pb-run-btn' "
-        "style='padding:8px 16px;background:#1d4ed8;color:#fff;border:none;border-radius:6px;font-size:0.83rem;font-weight:700;cursor:pointer;'>Run Issue Report ▶</button>"
-        "<button type='button' class='pb-demo-btn' "
-        "style='padding:8px 14px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;border-radius:6px;font-size:0.81rem;font-weight:600;cursor:pointer;'>Run Built-In Demo</button>"
+        "style='padding:8px 18px;background:#1d4ed8;color:#fff;border:none;border-radius:6px;font-size:0.83rem;font-weight:700;cursor:pointer;'>Run Issue Report ▶</button>"
         "</div>"
         "<div class='pb-run-status' style='margin-top:8px;font-size:0.81rem;color:#334155;'></div>"
         f"{colab_hint}"
@@ -1658,7 +1656,6 @@ def render_issue_loader_html(
         "var ta=box.querySelector('.pb-textarea');"
         "var ri=box.querySelector('.pb-ref-input');"
         "var rb=box.querySelector('.pb-run-btn');"
-        "var db=box.querySelector('.pb-demo-btn');"
         "var st=box.querySelector('.pb-run-status');"
         "var out=box.querySelector('.pb-report-out');"
         "function loadFile(file){"
@@ -1679,14 +1676,18 @@ def render_issue_loader_html(
         "  });"
         "}"
         "async function executePayload(payload){"
+        "  if(!payload){"
+        "    st.style.color='#b45309';st.textContent='Please drop a .json/.txt file or paste a pbissue1:... token / JSON bundle first.';return;"
+        "  }"
         f"  if(!{js_backend}||typeof google==='undefined'||!google.colab||!google.colab.kernel){{"
-        "    st.style.color='#b45309';st.textContent='Live button execution requires Google Colab (or run the Python cell directly in Jupyter).';return;"
-        "  }}"
+        "    st.style.color='#b45309';st.textContent='Live button execution requires Google Colab (click Runtime -> Run all first).';return;"
+        "  }"
         "  st.style.color='#1d4ed8';st.textContent='Running solver on all issues in bundle (compiling/fetching if needed)...';"
-        "  rb.disabled=true;db.disabled=true;"
+        "  rb.disabled=true;"
         "  try{"
         f"    var res=await google.colab.kernel.invokeFunction({cb_js},[payload,ri.value.trim()],{{}});"
-        "    var data=res&&res.data&&res.data['application/json']?res.data['application/json']:null;"
+        "    var raw=res&&res.data&&res.data['application/json']?res.data['application/json']:null;"
+        "    var data=(typeof raw==='string')?JSON.parse(raw):raw;"
         "    if(data&&data.ok){"
         "      out.innerHTML=data.html;activateScripts(out);"
         "      st.style.color='#166534';st.textContent='Completed: '+data.summary;"
@@ -1694,10 +1695,9 @@ def render_issue_loader_html(
         "      st.style.color='#dc2626';st.textContent='Error: '+(data&&data.error?data.error:'Unexpected kernel response');"
         "    }"
         "  }catch(err){st.style.color='#dc2626';st.textContent='Execution failed: '+err;}"
-        "  finally{rb.disabled=false;db.disabled=false;}"
+        "  finally{rb.disabled=false;}"
         "}"
         "rb.addEventListener('click',function(){executePayload(ta.value.trim());});"
-        "db.addEventListener('click',function(){executePayload('__DEMO__');});"
         "})();</script>"
         "</div>"
     )
@@ -1706,24 +1706,19 @@ def render_issue_loader_html(
 def show_issue_report_launcher(
     store: Any,
     *,
-    default_bundle: Optional[Union[IssueBundle, Dict[str, Any], str, Path]] = None,
     custom_adapter: Any = None,
     repo_root: Optional[Path] = None,
-    auto_run_demo: bool = True,
 ) -> None:
-    """Display an intuitive interactive Issue Report Loader UI:
-      - In Google Colab: Drag-and-Drop / File Picker + multi-line Textarea wired to Python via `google.colab.output`.
+    """Display an interactive Issue Report Loader UI:
+      - In Google Colab: Drag-and-Drop / File Picker + multi-line Textarea wired via `google.colab.output`.
       - In JupyterLab / VS Code (with `ipywidgets`): native FileUpload + Textarea + Run button.
-      - In headless / static execution: renders the loader card + built-in demo (or `default_bundle`) output.
+      - In headless / static execution: renders the loader card cleanly.
     """
 
     def _run_and_render(payload: str, ref_override: str) -> Tuple[str, str]:
-        if (not payload or payload == "__DEMO__") and default_bundle is not None:
-            b = load_issue_bundle(default_bundle)
-        elif payload:
-            b = load_issue_bundle(payload)
-        else:
+        if not payload or not payload.strip():
             raise ValueError("Please drop a .json/.txt file or paste a pbissue1:... token / JSON bundle first.")
+        b = load_issue_bundle(payload)
         res = run_issue_bundle(
             b,
             store,
@@ -1734,7 +1729,7 @@ def show_issue_report_launcher(
         summary = f"{len(res.results)} issues ({res.reproduced_count} reproduced, {res.fixed_count} fixed)"
         return render_issue_report_html(res), summary
 
-    # 1. Google Colab native callback path (true drag-and-drop + textarea!)
+    # 1. Google Colab native callback path (true drag-and-drop + textarea)
     try:
         from google.colab import output as colab_output  # type: ignore[import-not-found]
         from IPython.display import JSON  # type: ignore[import-not-found]
@@ -1749,13 +1744,10 @@ def show_issue_report_launcher(
                 return JSON({"ok": False, "error": str(exc)})
 
         colab_output.register_callback(cb_name, _colab_cb)
-        init_html = ""
-        if auto_run_demo and default_bundle is not None:
-            init_html, _ = _run_and_render("__DEMO__", "")
         _display_html(
             render_issue_loader_html(
                 callback_name=cb_name,
-                initial_report_html=init_html,
+                initial_report_html="",
                 has_colab_backend=True,
             )
         )
@@ -1768,63 +1760,51 @@ def show_issue_report_launcher(
         from IPython import get_ipython  # type: ignore[import-not-found]
         from IPython.display import HTML, clear_output, display  # type: ignore[import-not-found]
         import ipywidgets as widgets  # type: ignore[import-not-found]
+        import os
 
         ip = get_ipython()
-        # Only use ipywidgets if running in an interactive frontend (not headless nbclient/test)
-        if ip is not None and getattr(ip, "kernel", None) is not None and not getattr(ip, "_pb_headless", False):
-            # In nbclient headless execution, ipywidgets views are blank on GitHub; detect via env
-            import os
+        if ip is not None and getattr(ip, "kernel", None) is not None and os.environ.get("POLYBENCH_HEADLESS_NB") != "1":
+            uploader = widgets.FileUpload(accept=".json,.txt", multiple=False, description="Upload .json/.txt")
+            textarea = widgets.Textarea(
+                placeholder="Or paste pbissue1:... token, raw JSON bundle, or HTTPS URL...",
+                layout=widgets.Layout(width="100%", height="120px"),
+            )
+            ref_box = widgets.Text(
+                placeholder="Optional: override solver commit SHA or branch to verify a fix",
+                layout=widgets.Layout(width="70%"),
+            )
+            run_btn = widgets.Button(description="Run Issue Report", button_style="primary")
+            out_area = widgets.Output()
 
-            if os.environ.get("POLYBENCH_HEADLESS_NB") != "1":
-                uploader = widgets.FileUpload(accept=".json,.txt", multiple=False, description="Upload .json/.txt")
-                textarea = widgets.Textarea(
-                    placeholder="Or paste pbissue1:... token, raw JSON bundle, or HTTPS URL...",
-                    layout=widgets.Layout(width="100%", height="110px"),
-                )
-                ref_box = widgets.Text(
-                    placeholder="Optional: override solver commit SHA or branch to verify a fix",
-                    layout=widgets.Layout(width="60%"),
-                )
-                run_btn = widgets.Button(description="Run Issue Report", button_style="primary")
-                demo_btn = widgets.Button(description="Run Built-In Demo")
-                out_area = widgets.Output()
+            def _on_upload(change: Any) -> None:
+                val = change["new"]
+                if not val:
+                    return
+                item = val[0] if isinstance(val, (list, tuple)) else next(iter(val.values()))
+                raw = item["content"].tobytes() if hasattr(item["content"], "tobytes") else bytes(item["content"])
+                textarea.value = raw.decode("utf-8")
 
-                def _on_upload(change: Any) -> None:
-                    val = change["new"]
-                    if not val:
-                        return
-                    item = val[0] if isinstance(val, (list, tuple)) else next(iter(val.values()))
-                    raw = item["content"].tobytes() if hasattr(item["content"], "tobytes") else bytes(item["content"])
-                    textarea.value = raw.decode("utf-8")
+            uploader.observe(_on_upload, names="value")
 
-                uploader.observe(_on_upload, names="value")
+            def _exec() -> None:
+                with out_area:
+                    clear_output(wait=True)
+                    try:
+                        rep_html, _ = _run_and_render(textarea.value.strip(), ref_box.value.strip())
+                        display(HTML(rep_html))
+                    except Exception as exc:
+                        display(HTML(f"<div style='color:#dc2626;font-weight:600;'>Error: {html.escape(str(exc))}</div>"))
 
-                def _exec(payload: str) -> None:
-                    with out_area:
-                        clear_output(wait=True)
-                        try:
-                            rep_html, _ = _run_and_render(payload, ref_box.value.strip())
-                            display(HTML(rep_html))
-                        except Exception as exc:
-                            display(HTML(f"<div style='color:#dc2626;font-weight:600;'>Error: {html.escape(str(exc))}</div>"))
-
-                run_btn.on_click(lambda _: _exec(textarea.value.strip()))
-                demo_btn.on_click(lambda _: _exec("__DEMO__"))
-
-                display(widgets.VBox([uploader, textarea, widgets.HBox([ref_box, run_btn, demo_btn]), out_area]))
-                if auto_run_demo and default_bundle is not None:
-                    _exec("__DEMO__")
-                return
+            run_btn.on_click(lambda _: _exec())
+            display(widgets.VBox([uploader, textarea, widgets.HBox([ref_box, run_btn]), out_area]))
+            return
     except Exception:
         pass
 
-    # 3. Headless / static fallback (renders dropzone + textarea UI + initial demo report)
-    init_html = ""
-    if auto_run_demo and default_bundle is not None:
-        init_html, _ = _run_and_render("__DEMO__", "")
+    # 3. Headless / static fallback (renders clean dropzone + textarea loader card)
     _display_html(
         render_issue_loader_html(
-            initial_report_html=init_html,
+            initial_report_html="",
             has_colab_backend=False,
         )
     )
