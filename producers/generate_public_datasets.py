@@ -823,6 +823,274 @@ def gen_aurentz_1_20(out_dir: Path, force: bool = False) -> None:
     )
 
 
+def gen_v3_gap_and_industry_shards(out_dir: Path, n_cmplx_nb: int = 2000) -> None:
+    rng = np.random.default_rng(20261214)
+
+    # 1. Complex near-biquadratic stress (Remark 2024 complex always_d20 monotonicity)
+    cnb_coeffs: List[np.ndarray] = []
+    for i in range(n_cmplx_nb):
+        fam = i % 3
+        a_mag = 10.0 ** float(rng.uniform(-18.0, -8.0))
+        c_mag = 10.0 ** float(rng.uniform(-18.0, -8.0))
+        a = a_mag * np.exp(1j * float(rng.uniform(0.0, 2.0 * math.pi)))
+        c = c_mag * np.exp(1j * float(rng.uniform(0.0, 2.0 * math.pi)))
+        if fam == 0:
+            b = complex(float(rng.normal(0.0, 2.0)), float(rng.normal(0.0, 2.0)))
+            d = complex(float(rng.normal(0.0, 2.0)), float(rng.normal(0.0, 2.0)))
+        elif fam == 1:
+            b_mag = 10.0 ** float(rng.uniform(-18.0, -10.0))
+            b = b_mag * np.exp(1j * float(rng.uniform(0.0, 2.0 * math.pi)))
+            d = complex(float(rng.uniform(-20.0, 20.0)), float(rng.uniform(-20.0, 20.0)))
+        else:
+            b = 0.0j if (i % 2 == 0) else (10.0 ** float(rng.uniform(-18.0, -12.0))) * np.exp(1j * float(rng.uniform(0.0, 2.0 * math.pi)))
+            d = complex(float(rng.uniform(0.1, 10.0)), float(rng.uniform(-10.0, 10.0)))
+        if abs(d) < 1e-6:
+            d = 1.0 + 0.5j
+        cnb_coeffs.append(np.array([d, c, b, a, 1.0 + 0.0j], dtype=np.complex128))
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="quartic_cmplx_near_biquad",
+        coeffs_list=cnb_coeffs,
+        kind="C64",
+        bits=256,
+        meta={
+            "summary": f"{n_cmplx_nb} complex near-biquadratic stress quartics (Families 1-3, |c1|,|c3| in [1e-18,1e-8]) guarding Remark 2024 complex always_d20 monotonicity and O6b-free stability.",
+            "math_family": "near_biquadratic_complex",
+            "failure_modes_targeted": ["d20_cancellation", "complex_biquadratic", "always_d20_monotonicity"],
+            "domain_tags": ["toms1010", "remark2024", "complex"],
+            "tags": ["quartic", "complex", "near_biquad", "remark2024", "mandatory"],
+            "recommended_for": ["pr_gate", "targeted_debug", "pareto_bench"],
+            "sampling_policy": "stratified",
+            "default_sample_count": 500,
+        },
+    )
+
+    # 2. Complex extreme scales (B3 handle_inf_cmplx |Q|>5.64e102, B4 rmax.imag(), tiny/huge complex 1e+-70)
+    def poly_from_cpx_roots(rs: Sequence[complex]) -> np.ndarray:
+        p = np.array([1.0 + 0.0j], dtype=np.complex128)
+        for r in rs:
+            p = np.convolve(p, np.array([-complex(r), 1.0 + 0.0j], dtype=np.complex128))
+        return p
+
+    cex_cases: List[Tuple[str, np.ndarray]] = [
+        ("cmplx_tiny_1e-70", poly_from_cpx_roots([1e-70 + 2e-70j, -3e-70 + 1e-70j, 2e-69 - 4e-69j, -5e-69 - 2e-69j])),
+        ("cmplx_huge_1e70", poly_from_cpx_roots([1e70 + 2e70j, -3e70 + 1e70j, 2e69 - 4e69j, -5e69 - 2e69j])),
+        ("cmplx_b3_huge_q_1e140", poly_from_cpx_roots([1e140 + 2e140j, -1.5e140 - 0.5e140j, 1.0 + 0.5j, -2.0 + 0.25j])),
+        ("cmplx_b3_tiny_1e-140", poly_from_cpx_roots([1e-140 + 2e-140j, -1.5e-140 - 0.5e-140j, 1.0 + 0.5j, -2.0 + 0.25j])),
+        ("cmplx_b4_large_imag", poly_from_cpx_roots([1.0 + 1e145j, -2.0 + 1e143j, 3.0 - 1.0j, -1.0 + 2.0j])),
+        ("cmplx_b4_tiny_imag", poly_from_cpx_roots([1.0 + 1e-145j, 1.0 - 1e-145j, -2.0 + 3.0j, 4.0 - 5.0j])),
+        ("cmplx_nonmonic_huge_c4", poly_from_cpx_roots([1.0 + 2.0j, -3.0 + 1.0j, 2.0 - 4.0j, -0.5 - 1.5j]) * (1e280 * (1.0 + 0.5j))),
+        ("cmplx_nonmonic_tiny_c4", poly_from_cpx_roots([1.0 + 2.0j, -3.0 + 1.0j, 2.0 - 4.0j, -0.5 - 1.5j]) * (1e-280 * (1.0 - 0.5j))),
+        ("cmplx_wide_4decade", poly_from_cpx_roots([1e40 + 1e39j, 1e20 - 2e19j, 1.0 + 1.0j, 1e-20 + 2e-20j])),
+        ("cmplx_near_biquad_tiny_odd", np.array([2.5 - 1.5j, 1e-15 + 2e-16j, -1e-16 + 3e-17j, -2e-16 + 1e-15j, 1.0 + 0.0j], dtype=np.complex128)),
+        ("cmplx_near_double_pair", poly_from_cpx_roots([10.0 + 5.0j, 10.0 + 5.0001j, -3.0 - 2.0j, -3.0 - 2.0001j])),
+        ("cmplx_pure_imag_cluster", poly_from_cpx_roots([1.0j, 1.001j, -2.0j, -2.002j])),
+    ]
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="quartic_extreme_scales_cmplx",
+        coeffs_list=[c for _, c in cex_cases],
+        kind="C64",
+        bits=256,
+        case_names=[nm for nm, _ in cex_cases],
+        meta={
+            "summary": "12 complex extreme-scale quartics testing B3 handle_inf_cmplx (|Q|>5.64e102), B4 rmax.imag() overflow/underflow, tiny 1e-70 / huge 1e70 complex roots, and 1e+-280 non-monic scaling.",
+            "math_family": "extreme_scales_complex",
+            "failure_modes_targeted": ["overflow", "underflow", "b3_handle_inf_cmplx", "b4_rmax_imag"],
+            "domain_tags": ["toms1010", "feedback_b3_b4", "complex"],
+            "tags": ["quartic", "complex", "extreme_scale", "mandatory"],
+            "recommended_for": ["pr_gate", "targeted_debug"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+    # 3. Complex FP32 Tier-A shards (24-bit exact complex64 coefficients -> valid across FP32/FP64/DD106!)
+    for deg in (4, 8):
+        n_f32 = 512
+        c_list: List[np.ndarray] = []
+        for _ in range(n_f32):
+            cr = rng.normal(0.0, 1.0, size=deg + 1).astype(np.float32)
+            ci = rng.normal(0.0, 1.0, size=deg + 1).astype(np.float32)
+            if math.hypot(float(cr[deg]), float(ci[deg])) < 0.25:
+                cr[deg] = np.float32(1.0)
+            c_cpx = (cr.astype(np.float64) + 1j * ci.astype(np.float64)).astype(np.complex64)
+            c_list.append(c_cpx.astype(np.complex128))
+        # Write via C64 (exact FP32 values represented bit-identically in FP64), overriding coeff_exact_bits=24
+        roots_dd, radii, kappa, nreal, _ = solve_batch_libmps(c_list, kind="C64", bits=256, emit_mp_hex=False)
+        out_path = out_dir / f"fp32_tier_a_cmplx_d{deg:02d}.pbench"
+        pb.write_pbench_file(
+            out_path,
+            dataset_id=f"fp32_tier_a_cmplx_d{deg:02d}",
+            meta={
+                "producer": "mpsolve-3.2-libmps-256bit",
+                "created_utc": CREATED_UTC,
+                "license": "MIT",
+                "oracle_bits": 256,
+                "coeff_exact_bits": 24,
+                "summary": f"{n_f32} complex degree-{deg} polynomials with bit-exact 24-bit IEEE-754 float32 coefficients and 256-bit oracle roots (Tier-A cross-precision FP32/FP64/DD106).",
+                "math_family": "well_conditioned_cmplx_fp32",
+                "failure_modes_targeted": ["fp32_cmplx_accuracy", "cross_precision_parity"],
+                "domain_tags": ["fp32", "tier_a", "complex"],
+                "tags": ["fp32", "tier_a", "complex", "general_poly"],
+                "recommended_for": ["pr_gate", "pareto_bench"],
+                "sampling_policy": "stratified",
+                "default_sample_count": 256,
+            },
+            coeffs_list=[c.astype(np.complex64) for c in c_list],
+            roots_dd_list=roots_dd,
+            dataset_kind=pb.DatasetKind.INDEPENDENT,
+            coeff_encoding=pb.NumericType.FP32,
+            root_encoding=pb.NumericType.DD106,
+            is_complex_coeffs=True,
+            coeff_exact_bits=24,
+            oracle_bits=256,
+            exact_nreal=None,
+            oracle_radii=radii,
+            oracle_kappa=kappa,
+        )
+        print(f"Generated {out_path.name:42s} (n={n_f32:5d}, {out_path.stat().st_size / 1024:7.1f} KB)")
+
+    # 4. Industry Classic Suite A: Jenkins-Traub (ACM TOMS 493, 1975) 12 classic test families
+    def poly_from_real_roots_f64(rs: Sequence[float]) -> np.ndarray:
+        p = np.array([1.0], dtype=np.float64)
+        for r in rs:
+            p = np.convolve(p, np.array([-float(r), 1.0], dtype=np.float64))
+        return p
+
+    def poly_from_cpx_real_f64(rs: Sequence[complex]) -> np.ndarray:
+        p = np.array([1.0 + 0.0j], dtype=np.complex128)
+        for r in rs:
+            p = np.convolve(p, np.array([-complex(r), 1.0 + 0.0j], dtype=np.complex128))
+        return np.real(p).astype(np.float64)
+
+    jt_cases: List[Tuple[str, np.ndarray]] = [
+        ("jt01_well_sep_d5", poly_from_real_roots_f64([-5.0, -2.0, 0.5, 3.0, 10.0])),
+        ("jt02_multiple_root_4", poly_from_real_roots_f64([1.0, 1.0, 1.0, 1.0, -2.0, 3.0])),
+        ("jt03_near_multiple_1e-3", poly_from_real_roots_f64([1.0, 1.001, 1.002, 1.003])),
+        ("jt04_wide_scale_1e8", poly_from_real_roots_f64([1e4, 1e2, 1.0, 1e-2, 1e-4])),
+        ("jt05_equimodular_x8_m1", np.array([-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0], dtype=np.float64)),
+        ("jt06_equimodular_x10_p1", np.array([1.0] + [0.0] * 9 + [1.0], dtype=np.float64)),
+        ("jt07_wilkinson_w10", poly_from_real_roots_f64(list(range(1, 11)))),
+        ("jt08_recip_wilkinson_w10", poly_from_real_roots_f64(list(range(1, 11)))[::-1].copy()),
+        ("jt09_clustered_cmplx_pairs", poly_from_cpx_real_f64([1.0 + 0.01j, 1.0 - 0.01j, 1.001 + 0.01j, 1.001 - 0.01j, -3.0, 4.0])),
+        ("jt10_geom_powers_2", poly_from_real_roots_f64([2.0 ** k for k in range(-4, 5)])),
+        ("jt11_triple_plus_distant", poly_from_real_roots_f64([0.1, 0.1, 0.1, 1e4, -1e4])),
+        ("jt12_sym_unit_circle_d12", poly_from_cpx_real_f64([np.exp(2j * math.pi * k / 12) for k in range(12)])),
+    ]
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="poly_jenkins_traub_493",
+        coeffs_list=[c for _, c in jt_cases],
+        kind="R64",
+        bits=256,
+        case_names=[nm for nm, _ in jt_cases],
+        meta={
+            "summary": "12 classic Jenkins-Traub (ACM TOMS 493, 1975) univariate polynomial test families (multiple roots, clusters, wide scales, equimodular roots, Wilkinson & reciprocal Wilkinson).",
+            "math_family": "jenkins_traub_493",
+            "failure_modes_targeted": ["multiplicity", "equimodular_stalling", "wide_scale", "cluster"],
+            "domain_tags": ["industry_classic", "toms493", "jenkins_traub"],
+            "tags": ["general_poly", "industry_classic", "certified", "mandatory"],
+            "multiplicity_max": 4,
+            "recommended_for": ["pr_gate", "targeted_debug", "pareto_bench"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+    # 5. Industry Classic Suite B: MPSolve pol_tests (Bini-Fiorentino 2000 / Bini-Robol 2014)
+    def mandelbrot_poly(k: int) -> np.ndarray:
+        # p_0(z) = 0, p_{n+1}(z) = z * p_n(z)^2 + 1  (deg 2^k - 1)
+        p = np.array([1.0], dtype=np.float64)  # p_1 = 1 (deg 0)
+        for _ in range(1, k + 1):
+            p2 = np.convolve(p, p)
+            p = np.concatenate(([0.0], p2))
+            p[0] += 1.0
+        return p
+
+    def chebyshev_t(n: int) -> np.ndarray:
+        t0, t1 = np.array([1.0]), np.array([0.0, 1.0])
+        for _ in range(2, n + 1):
+            t2 = np.zeros(len(t1) + 1)
+            t2[1:] += 2.0 * t1
+            t2[:len(t0)] -= t0
+            t0, t1 = t1, t2
+        return t1
+
+    def legendre_p_scaled(n: int) -> np.ndarray:
+        # Scale by 2^n * n! denominator avoided via exact recurrence in float64
+        p0, p1 = np.array([1.0]), np.array([0.0, 1.0])
+        for k in range(1, n):
+            p2 = np.zeros(len(p1) + 1)
+            p2[1:] += ((2 * k + 1) / (k + 1)) * p1
+            p2[:len(p0)] -= (k / (k + 1)) * p0
+            p0, p1 = p1, p2
+        return p1
+
+    def hermite_h(n: int) -> np.ndarray:
+        h0, h1 = np.array([1.0]), np.array([0.0, 2.0])
+        for k in range(1, n):
+            h2 = np.zeros(len(h1) + 1)
+            h2[1:] += 2.0 * h1
+            h2[:len(h0)] -= 2.0 * k * h0
+            h0, h1 = h1, h2
+        return h1
+
+    def laguerre_l(n: int) -> np.ndarray:
+        l0, l1 = np.array([1.0]), np.array([1.0, -1.0])
+        for k in range(1, n):
+            l2 = np.zeros(len(l1) + 1)
+            l2[:len(l1)] += ((2 * k + 1) / (k + 1)) * l1
+            l2[1:] -= (1.0 / (k + 1)) * l1
+            l2[:len(l0)] -= (k / (k + 1)) * l0
+            l0, l1 = l1, l2
+        return l1
+
+    # Kamran-like polynomial, spiral roots, Mignotte-10, shifted Wilkinson, Sendov
+    spiral_roots = [((0.85 ** k) * np.exp(1j * k * 0.7)) for k in range(1, 7)]
+    spiral_all = spiral_roots + [np.conj(z) for z in spiral_roots]
+    mignotte_10 = np.zeros(11, dtype=np.float64)
+    mignotte_10[10] = 1.0
+    mignotte_10[2] = -100.0
+    mignotte_10[1] = 20.0
+    mignotte_10[0] = -1.0
+
+    # Shifted Wilkinson W8(x - 20)
+    w8_shift = poly_from_real_roots_f64([20.0 + k for k in range(1, 9)])
+    # Kamran-style clustered-on-circle + origin
+    kamran_10 = np.array([1.0, -10.0, 45.0, -120.0, 210.0, -252.0, 210.0, -120.0, 45.0, -10.0, 1.0], dtype=np.float64)
+    kamran_10[0] -= 1e-10  # slight perturbation of (x-1)^10
+
+    mps_cases: List[Tuple[str, np.ndarray]] = [
+        ("mps_mandelbrot_m3_d7", mandelbrot_poly(3)),
+        ("mps_mandelbrot_m4_d15", mandelbrot_poly(4)),
+        ("mps_spiral_d12", poly_from_cpx_real_f64(spiral_all)),
+        ("mps_mignotte_d10", mignotte_10),
+        ("mps_kamran_perturbed_d10", kamran_10),
+        ("mps_wilkinson_shifted_d8", w8_shift),
+        ("mps_chebyshev_t12", chebyshev_t(12)),
+        ("mps_legendre_p12", legendre_p_scaled(12)),
+        ("mps_hermite_h10", hermite_h(10)),
+        ("mps_laguerre_l10", laguerre_l(10)),
+    ]
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="poly_mpsolve_poltests",
+        coeffs_list=[c for _, c in mps_cases],
+        kind="R64",
+        bits=256,
+        case_names=[nm for nm, _ in mps_cases],
+        meta={
+            "summary": "10 classic MPSolve pol_tests (Bini-Fiorentino 2000 / Bini-Robol 2014) FP64-representable benchmarks: Mandelbrot M3/M4, spiral, Mignotte-10, perturbed Kamran, shifted Wilkinson, Chebyshev T12, Legendre P12, Hermite H10, Laguerre L10.",
+            "math_family": "mpsolve_poltests",
+            "failure_modes_targeted": ["mandelbrot_fractal_roots", "mignotte_pair", "orthogonal_clustering", "high_sensitivity"],
+            "domain_tags": ["industry_classic", "mpsolve", "bini_fiorentino"],
+            "tags": ["general_poly", "industry_classic", "certified", "mandatory"],
+            "multiplicity_max": 1,
+            "recommended_for": ["pr_gate", "targeted_debug", "pareto_bench"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default=str(REPO_ROOT / "datasets_out"))
@@ -841,7 +1109,8 @@ def main() -> int:
     gen_general_degree_and_certified(out)
     gen_warm_sequences(out)
     gen_aurentz_1_20(out, force=args.rebuild_aurentz)
-    print(f"\nAll 34 public shards generated successfully in {out}")
+    gen_v3_gap_and_industry_shards(out, n_cmplx_nb=args.n_complex)
+    print(f"\nAll 40 public shards generated successfully in {out}")
     return 0
 
 

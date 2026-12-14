@@ -9,6 +9,15 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
+from .dashboard import (
+    SCENARIO_CLASSES,
+    RunEnvironment,
+    append_snapshot,
+    build_dashboard_files,
+    check_regression,
+    load_history,
+    merge_reports_to_snapshot,
+)
 from .format import read_pbench_file
 from .manifest import DatasetStore, build_manifest_from_dir
 
@@ -58,6 +67,35 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_fetch.add_argument("--cache-dir", default=None)
     p_fetch.add_argument("--id", action="append", dest="ids")
     p_fetch.add_argument("--tag", action="append", dest="tags")
+
+    # polybench dashboard {ingest, build, check}
+    p_dash = sub.add_parser("dashboard", help="Ingest reports, build interactive HTML/MD dashboard, and check regressions")
+    dash_sub = p_dash.add_subparsers(dest="dash_cmd", required=True)
+
+    p_di = dash_sub.add_parser("ingest", help="Ingest report_schema_v1.json file(s) into history.jsonl")
+    p_di.add_argument("--report", action="append", required=True, help="Input report_schema_v1.json path (repeatable)")
+    p_di.add_argument("--history", required=True, help="Append-only history.jsonl path")
+    p_di.add_argument("--platform", default="linux-x86_64")
+    p_di.add_argument("--compiler", default="unknown")
+    p_di.add_argument("--entry-point", default="cpp")
+    p_di.add_argument("--hw-tier", default="ci-regression-only",
+                      choices=["ci-regression-only", "provisional-market-hw", "cloud-snapshot", "certified-reference"])
+    p_di.add_argument("--cpu-model", default="unknown")
+    p_di.add_argument("--commit-sha", default="local")
+    p_di.add_argument("--branch", default="unknown")
+    p_di.add_argument("--require-class", action="append", dest="req_classes", default=None,
+                      help="Required Scenario Class key (pass 'all' for all 14 canonical classes)")
+    p_di.add_argument("--require-dataset", action="append", dest="req_datasets", default=None)
+
+    p_db = dash_sub.add_parser("build", help="Render self-contained index.html and DASHBOARD.md from history.jsonl")
+    p_db.add_argument("--history", required=True)
+    p_db.add_argument("--out-dir", required=True)
+    p_db.add_argument("--title", default="polybench Measured Performance & Accuracy Dashboard")
+    p_db.add_argument("--max-slowdown-pct", type=float, default=15.0)
+
+    p_dc = dash_sub.add_parser("check", help="Evaluate accuracy, contract completeness, and same-HW speed regressions")
+    p_dc.add_argument("--history", required=True)
+    p_dc.add_argument("--max-slowdown-pct", type=float, default=15.0)
 
     args = parser.parse_args(argv)
 
@@ -120,6 +158,46 @@ def main(argv: Optional[List[str]] = None) -> int:
             p = store.resolve_and_fetch(e)
             print(f"OK {e.id} -> {p}")
         return 0
+
+    if args.cmd == "dashboard":
+        if args.dash_cmd == "ingest":
+            req_cls = args.req_classes or []
+            if "all" in req_cls:
+                req_cls = [k for k, _ in SCENARIO_CLASSES]
+            env = RunEnvironment(
+                platform=args.platform,
+                compiler=args.compiler,
+                entry_point=args.entry_point,
+                hw_tier=args.hw_tier,
+                cpu_model=args.cpu_model,
+                commit_sha=args.commit_sha,
+                branch=args.branch,
+            )
+            snap = merge_reports_to_snapshot(
+                args.report, env, required_classes=req_cls, required_datasets=args.req_datasets
+            )
+            rows = append_snapshot(args.history, snap)
+            st = "GREEN" if snap["overall_passed"] else "RED"
+            print(f"Ingested snapshot #{len(rows)} [{st}] -> {args.history} "
+                  f"(solvers={len(snap['solvers'])}, missing_classes={len(snap['missing_classes'])})")
+            return 0
+        if args.dash_cmd == "build":
+            hp, mp, reg = build_dashboard_files(
+                args.history, args.out_dir, title=args.title, max_slowdown_pct=args.max_slowdown_pct
+            )
+            print(f"Built dashboard: {hp} & {mp} (passed={reg.passed}, fails={reg.hard_fail_count}, warns={reg.warn_count})")
+            return 0
+        if args.dash_cmd == "check":
+            rows = load_history(args.history)
+            if not rows:
+                print("No snapshots in history.", file=sys.stderr)
+                return 2
+            reg = check_regression(rows[-1], rows[:-1], max_slowdown_pct=args.max_slowdown_pct)
+            for f in reg.findings:
+                print(f"[{f.severity}] {f.solver} / {f.scenario_class} ({f.kind}): {f.message}")
+            print(f"Dashboard check: {'PASS' if reg.passed else 'FAIL'} "
+                  f"(hard_fails={reg.hard_fail_count}, warns={reg.warn_count})")
+            return 0 if reg.passed else 1
 
     return 1
 

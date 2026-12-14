@@ -628,7 +628,13 @@ public:
         out.scalars["rouche_bijection_failures"] = static_cast<double>(rouche_fails);
         out.scalars["certification_rate"] = total_roots > 0 ? static_cast<double>(cert_roots) / static_cast<double>(total_roots) : 1.0;
         out.scalars["radius_tightness_median"] = detail::quantile_sorted(tightness, 0.50);
-        out.scalars["escalation_rate"] = N > 0 ? static_cast<double>(escalated) / static_cast<double>(N) : 0.0;
+        out.scalars["uncertified_poly_rate"] = N > 0 ? static_cast<double>(escalated) / static_cast<double>(N) : 0.0;
+        out.scalars["escalation_rate"] = resp.has_dd_escalated
+            ? (N > 0 ? static_cast<double>(resp.dd_escalated_polys) / static_cast<double>(N) : 0.0)
+            : out.scalars["uncertified_poly_rate"];
+        if (resp.has_dd_escalated) {
+            out.scalars["dd_escalation_rate"] = N > 0 ? static_cast<double>(resp.dd_escalated_polys) / static_cast<double>(N) : 0.0;
+        }
     }
 
     void aggregate(const std::vector<DatasetMetrics>& per_dataset, AggregateMetrics& out) const override {

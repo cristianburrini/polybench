@@ -912,6 +912,8 @@ struct MultiLaneResponse {
     bool has_diagnostics = false;
     bool has_nreal = false;
     bool has_warm_hits = false;
+    bool has_dd_escalated = false;
+    std::size_t dd_escalated_polys = 0;
     WarmStats warm_stats;
 
     void allocate_for(const MultiLaneRequest& req) {
@@ -939,6 +941,8 @@ struct MultiLaneResponse {
         has_diagnostics = false;
         has_nreal = false;
         has_warm_hits = false;
+        has_dd_escalated = false;
+        dd_escalated_polys = 0;
         warm_stats = {};
     }
 

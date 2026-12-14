@@ -434,7 +434,14 @@ class CertificationSoundnessEvaluator(IEvaluator):
         out.scalars["rouche_bijection_failures"] = float(rouche_fails)
         out.scalars["certification_rate"] = (cert_roots / total_roots) if total_roots else 1.0
         out.scalars["radius_tightness_median"] = float(np.median(tightness)) if tightness else 0.0
-        out.scalars["escalation_rate"] = (escalated / ds.num_polys) if ds.num_polys else 0.0
+        uncert_rate = (escalated / ds.num_polys) if ds.num_polys else 0.0
+        out.scalars["uncertified_poly_rate"] = uncert_rate
+        if resp.dd_escalated_polys is not None:
+            dd_rate = (resp.dd_escalated_polys / ds.num_polys) if ds.num_polys else 0.0
+            out.scalars["dd_escalation_rate"] = dd_rate
+            out.scalars["escalation_rate"] = dd_rate
+        else:
+            out.scalars["escalation_rate"] = uncert_rate
 
     def aggregate(self, per_dataset: List[DatasetMetrics], out_agg: Dict[str, float]) -> None:
         active = [d for d in per_dataset if not d.skipped]

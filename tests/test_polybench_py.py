@@ -244,6 +244,77 @@ def test_stale_cache_refreshes_from_url(tmp_path: Path, monkeypatch):
         store.resolve_and_fetch(entry_no_url)
 
 
+def test_dashboard_red_warn_and_green_cycle(tmp_path: Path):
+    """Verify polybench.dashboard detects missing contract classes (RED), accuracy failures (RED),
+    same-HW speed regressions (AMBER WARN on ci-regression-only, HARD FAIL on certified-reference),
+    and passes cleanly (GREEN) once gaps are fixed."""
+    r1 = tmp_path / "rep_red.json"
+    r1.write_text(json.dumps({
+        "schema_version": 1, "mode": "full", "seed": 1,
+        "solvers": [{
+            "metadata": {"name": "solver-a", "version": "1.0", "isa": "avx2", "threads": 1, "coeff_type": "FP64", "precision_bits": 53},
+            "passed": False,
+            "failures": [{"case_id": "quartic_toms_table1_26/case_19", "reason": "bwd fail"}],
+            "datasets": [
+                {"dataset_id": "quartic_toms_table1_26", "tags": ["quartic"], "count": 28, "skipped": False, "passed": False,
+                 "metrics": {"ns_per_poly_median": 100.0, "bwd_max": 1e-4, "fwd_max": 1e-4, "toms_table1_violations": 1.0}},
+            ],
+        }],
+    }), encoding="utf-8")
+
+    hist = tmp_path / "history.jsonl"
+    out_red = tmp_path / "dash_red"
+    assert cli_main([
+        "dashboard", "ingest", "--report", str(r1), "--history", str(hist),
+        "--platform", "linux-x86_64", "--entry-point", "cpp", "--hw-tier", "ci-regression-only",
+        "--commit-sha", "aaa1111", "--require-class", "toms_table1", "--require-class", "industry_classics",
+    ]) == 0
+    assert cli_main(["dashboard", "build", "--history", str(hist), "--out-dir", str(out_red)]) == 0
+    assert cli_main(["dashboard", "check", "--history", str(hist)]) == 1  # RED (accuracy + missing class)
+    html_red = (out_red / "index.html").read_text(encoding="utf-8")
+    md_red = (out_red / "DASHBOARD.md").read_text(encoding="utf-8")
+    assert "FAIL" in html_red and "Non-Reference Desktop HW" in html_red
+    assert "MISSING" in md_red
+
+    # Now fix both gaps -> GREEN
+    r2 = tmp_path / "rep_green.json"
+    r2.write_text(json.dumps({
+        "schema_version": 1, "mode": "full", "seed": 1,
+        "solvers": [{
+            "metadata": {"name": "solver-a", "version": "1.0", "isa": "avx2", "threads": 1, "coeff_type": "FP64", "precision_bits": 53},
+            "passed": True, "failures": [],
+            "datasets": [
+                {"dataset_id": "quartic_toms_table1_26", "tags": ["quartic"], "count": 28, "skipped": False, "passed": True,
+                 "metrics": {"ns_per_poly_median": 100.0, "bwd_max": 1e-16, "fwd_max": 1e-16, "toms_table1_violations": 0.0}},
+                {"dataset_id": "poly_jenkins_traub_493", "tags": ["industry_classic"], "count": 12, "skipped": False, "passed": True,
+                 "metrics": {"ns_per_poly_median": 500.0, "bwd_max": 1e-15, "fwd_max": 1e-14}},
+            ],
+        }],
+    }), encoding="utf-8")
+    assert cli_main([
+        "dashboard", "ingest", "--report", str(r2), "--history", str(hist),
+        "--platform", "linux-x86_64", "--entry-point", "cpp", "--hw-tier", "ci-regression-only",
+        "--commit-sha", "bbb2222", "--require-class", "toms_table1", "--require-class", "industry_classics",
+    ]) == 0
+    assert cli_main(["dashboard", "check", "--history", str(hist)]) == 0  # GREEN!
+
+    # Slowdown >15% on ci-regression-only -> AMBER WARN (still exit 0); on certified-reference -> HARD FAIL (exit 1)
+    r3 = tmp_path / "rep_slow.json"
+    r3.write_text(r2.read_text(encoding="utf-8").replace("100.0", "140.0"), encoding="utf-8")
+    assert cli_main([
+        "dashboard", "ingest", "--report", str(r3), "--history", str(hist),
+        "--platform", "linux-x86_64", "--entry-point", "cpp", "--hw-tier", "ci-regression-only",
+        "--commit-sha", "ccc3333", "--require-class", "toms_table1", "--require-class", "industry_classics",
+    ]) == 0
+    assert cli_main(["dashboard", "check", "--history", str(hist), "--max-slowdown-pct", "15"]) == 0
+    assert cli_main([
+        "dashboard", "ingest", "--report", str(r3), "--history", str(hist),
+        "--platform", "linux-x86_64", "--entry-point", "cpp", "--hw-tier", "certified-reference",
+        "--commit-sha", "ddd4444", "--require-class", "toms_table1", "--require-class", "industry_classics",
+    ]) == 0
+    assert cli_main(["dashboard", "check", "--history", str(hist), "--max-slowdown-pct", "15"]) == 1
+
+
 def test_cpp_python_binary_interop(tmp_path: Path):
     """If the C++ test binary is built, verify C++ reads Python-written .pbench byte-identically."""
     repo_root = Path(__file__).resolve().parent.parent

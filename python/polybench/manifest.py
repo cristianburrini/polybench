@@ -35,6 +35,8 @@ class ManifestEntry:
     multiplicity_max: int = 1
     condition_number_summary: Dict[str, float] = field(default_factory=dict)
     cost_hint: Dict[str, Any] = field(default_factory=dict)
+    num_polys: int = 0
+    num_lanes: int = 0
     sampling_policy: str = "always_full"
     default_sample_count: int = 0
     default_gates: Dict[str, float] = field(default_factory=dict)
@@ -61,6 +63,8 @@ class ManifestEntry:
             multiplicity_max=int(d.get("multiplicity_max", 1)),
             condition_number_summary=dict(d.get("condition_number_summary", {})),
             cost_hint=dict(d.get("cost_hint", {})),
+            num_polys=int(d.get("num_polys", d.get("cost_hint", {}).get("count", 0))),
+            num_lanes=int(d.get("num_lanes", d.get("cost_hint", {}).get("lanes", 0))),
             sampling_policy=str(d.get("sampling_policy", "always_full")),
             default_sample_count=int(d.get("default_sample_count", 0)),
             default_gates=dict(d.get("default_gates", {})),
@@ -87,6 +91,8 @@ class ManifestEntry:
             "condition_number_summary": self.condition_number_summary,
             "recommended_for": self.recommended_for,
             "cost_hint": self.cost_hint,
+            "num_polys": self.num_polys,
+            "num_lanes": self.num_lanes,
             "sampling_policy": self.sampling_policy,
             "default_sample_count": self.default_sample_count,
             "default_gates": self.default_gates,
@@ -268,6 +274,8 @@ def build_manifest_from_dir(
                 "steps": int(h.uniform_steps),
                 "size_bytes": int(f.stat().st_size),
             },
+            num_polys=int(h.num_polys),
+            num_lanes=int(h.num_lanes),
             sampling_policy=str(m.get("sampling_policy", "always_full")),
             default_sample_count=int(m.get("default_sample_count", 0)),
             default_gates=dict(m.get("default_gates", {})),

@@ -160,6 +160,7 @@ class MultiLaneResponse:
         self.cond: Optional[List[np.ndarray]] = None
         self.berr: Optional[List[np.ndarray]] = None
         self.warm_hit_mask: Optional[np.ndarray] = None
+        self.dd_escalated_polys: Optional[int] = None
         self.warm_stats = WarmStats()
 
     def poly_index(self, m: int, t: int) -> int:
