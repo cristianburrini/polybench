@@ -81,6 +81,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_di.add_argument("--hw-tier", default="ci-regression-only",
                       choices=["ci-regression-only", "provisional-market-hw", "cloud-snapshot", "certified-reference"])
     p_di.add_argument("--cpu-model", default="unknown")
+    p_di.add_argument("--cpu-cores", type=int, default=0)
+    p_di.add_argument("--cpu-threads", type=int, default=0)
+    p_di.add_argument("--omp-threads", type=int, default=0)
+    p_di.add_argument("--omp-chunk", type=int, default=0)
+    p_di.add_argument("--notes", default="")
     p_di.add_argument("--commit-sha", default="local")
     p_di.add_argument("--branch", default="unknown")
     p_di.add_argument("--require-class", action="append", dest="req_classes", default=None,
@@ -170,6 +175,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 entry_point=args.entry_point,
                 hw_tier=args.hw_tier,
                 cpu_model=args.cpu_model,
+                cpu_cores=args.cpu_cores,
+                cpu_threads=args.cpu_threads,
+                omp_threads=args.omp_threads,
+                omp_chunk=args.omp_chunk,
+                methodology_notes=args.notes,
                 commit_sha=args.commit_sha,
                 branch=args.branch,
             )

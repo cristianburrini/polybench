@@ -71,6 +71,7 @@ struct RunConfig {
     bool allow_coeff_downcast = false;
     int bench_warmup = 1;
     int bench_repeats = 3;
+    double min_bench_ms = 0.0; // Minimum total timed window in ms across repeats (0 = single call/repeat)
     std::string repro_dir; // if non-empty, export failing cases as 1-lane .pbench files
     GatePolicy default_gate;
 };
@@ -190,23 +191,56 @@ public:
 
             // Timed measurement loop strictly around adapter.solve(req, resp)
             int reps = std::max(1, cfg.bench_repeats);
+            int inner_iters = 1;
+            volatile double sink = 0.0;
+            if (cfg.min_bench_ms > 0.0) {
+                const double target_per_rep_ms = cfg.min_bench_ms / static_cast<double>(reps);
+                const double cal_goal_ms = std::min(10.0, std::max(1.0, target_per_rep_ms * 0.25));
+                int cal_iters = 1;
+                double cal_ms = 0.0;
+                while (cal_iters < 10000000) {
+                    auto ct0 = std::chrono::steady_clock::now();
+                    for (int it = 0; it < cal_iters; ++it) {
+                        st = adapter.solve(req, resp);
+                        if (!resp.roots.empty()) sink += resp.roots[0].real();
+                    }
+                    auto ct1 = std::chrono::steady_clock::now();
+                    cal_ms = std::chrono::duration<double, std::milli>(ct1 - ct0).count();
+                    if (cal_ms >= cal_goal_ms) break;
+                    cal_iters *= 2;
+                }
+                if (cal_ms < target_per_rep_ms) {
+                    double needed = std::ceil(static_cast<double>(cal_iters) * (target_per_rep_ms / std::max(cal_ms, 1e-4)));
+                    inner_iters = static_cast<int>(std::min(needed, 20000000.0));
+                    if (inner_iters < 1) inner_iters = 1;
+                } else {
+                    inner_iters = cal_iters;
+                }
+            }
             std::vector<double> ns_samples;
             ns_samples.reserve(static_cast<std::size_t>(reps));
-            volatile double sink = 0.0;
+            double total_window_ms = 0.0;
             for (int r = 0; r < reps; ++r) {
                 auto t0 = std::chrono::steady_clock::now();
-                st = adapter.solve(req, resp);
+                for (int it = 0; it < inner_iters; ++it) {
+                    st = adapter.solve(req, resp);
+                    if (!resp.roots.empty()) sink += resp.roots[0].real();
+                }
                 auto t1 = std::chrono::steady_clock::now();
-                if (!resp.roots.empty()) sink += resp.roots[0].real();
                 double ns = std::chrono::duration<double, std::nano>(t1 - t0).count();
-                ns_samples.push_back(ns / static_cast<double>(ds.num_polys()));
+                total_window_ms += ns * 1e-6;
+                ns_samples.push_back(ns / (static_cast<double>(ds.num_polys()) * static_cast<double>(inner_iters)));
             }
             (void)sink;
             std::sort(ns_samples.begin(), ns_samples.end());
             TimingStats ts;
             ts.repeats = reps;
+            ts.inner_iters = inner_iters;
+            ts.timed_window_ms = total_window_ms;
             ts.ns_per_poly_min = ns_samples.front();
             ts.ns_per_poly_median = detail::quantile_sorted(ns_samples, 0.50);
+            ts.ns_per_poly_p90 = detail::quantile_sorted(ns_samples, 0.90);
+            ts.ns_per_poly_p99 = detail::quantile_sorted(ns_samples, 0.99);
             ts.ns_per_poly_iqr = detail::quantile_sorted(ns_samples, 0.75) - detail::quantile_sorted(ns_samples, 0.25);
             ts.mpolys_per_sec = ts.ns_per_poly_median > 0.0 ? (1000.0 / ts.ns_per_poly_median) : 0.0;
 

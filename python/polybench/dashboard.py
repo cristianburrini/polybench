@@ -74,13 +74,13 @@ def classify_dataset(dataset_id: str, tags: Sequence[str] = ()) -> str:
     tset = {t.lower() for t in tags}
     if "toms_table1" in did or "table1" in did:
         return "toms_table1"
-    if did.startswith("quartic_sample_"):
+    if did.startswith("quartic_sample_") or did.startswith("perf_quartic_real"):
         return "quartic_samples"
     if "near_biquad" in did:
         return "near_biquad"
     if "extreme_scales" in did:
         return "extreme_scales"
-    if did.startswith("quartic_cmplx_c"):
+    if did.startswith("quartic_cmplx_c") or did.startswith("perf_quartic_cmplx"):
         return "quartic_cmplx"
     if did.startswith("fp32_") or "fp32" in tset:
         return "fp32_tier_a"
@@ -96,9 +96,9 @@ def classify_dataset(dataset_id: str, tags: Sequence[str] = ()) -> str:
         return "cmplx_general"
     if did in ("poly_well_cond_d01", "poly_well_cond_d02", "poly_well_cond_d03"):
         return "low_degree_real"
-    if did in ("poly_well_cond_d05", "poly_well_cond_d08", "poly_well_cond_d12", "poly_well_cond_d16"):
+    if did in ("poly_well_cond_d05", "poly_well_cond_d08", "poly_well_cond_d12", "poly_well_cond_d16") or did.startswith(("perf_poly_d08", "perf_poly_d16")):
         return "med_degree_real"
-    if did in ("poly_well_cond_d20", "poly_well_cond_d32", "poly_well_cond_d64", "poly_well_cond_d70"):
+    if did in ("poly_well_cond_d20", "poly_well_cond_d32", "poly_well_cond_d64", "poly_well_cond_d70") or did.startswith(("perf_poly_d20", "perf_poly_d32")):
         return "high_degree_real"
     return "other"
 
@@ -113,6 +113,11 @@ class RunEnvironment:
     commit_sha: str = "local"
     branch: str = "unknown"
     timestamp_utc: str = ""
+    cpu_cores: int = 0
+    cpu_threads: int = 0
+    omp_threads: int = 0
+    omp_chunk: int = 0
+    methodology_notes: str = ""
 
     def __post_init__(self) -> None:
         if not self.timestamp_utc:
@@ -128,6 +133,11 @@ class RunEnvironment:
             "commit_sha": self.commit_sha,
             "branch": self.branch,
             "timestamp_utc": self.timestamp_utc,
+            "cpu_cores": self.cpu_cores,
+            "cpu_threads": self.cpu_threads,
+            "omp_threads": self.omp_threads,
+            "omp_chunk": self.omp_chunk,
+            "methodology_notes": self.methodology_notes,
         }
 
 
@@ -180,8 +190,15 @@ def summarize_report_to_snapshot(
         class_rows: Dict[str, Dict[str, Any]] = {}
         for cls, items in sorted(by_class.items(), key=lambda kv: SCENARIO_ORDER.get(kv[0], 99)):
             ns_vals = [it.get("metrics", {}).get("ns_per_poly_median") for it in items]
+            ns_p90_vals = [it.get("metrics", {}).get("ns_per_poly_p90") for it in items]
+            ns_p99_vals = [it.get("metrics", {}).get("ns_per_poly_p99") for it in items]
+            win_vals = [it.get("metrics", {}).get("timed_window_ms") for it in items]
+            bwd_p50_vals = [it.get("metrics", {}).get("bwd_p50", it.get("metrics", {}).get("bwd_median")) for it in items]
+            bwd_p99_vals = [it.get("metrics", {}).get("bwd_p99") for it in items]
             bwd_vals = [it.get("metrics", {}).get("bwd_max") for it in items]
-            fwd_vals = [it.get("metrics", {}).get("fwd_max") for it in items]
+            fwd_p50_vals = [it.get("metrics", {}).get("fwd_p50", it.get("metrics", {}).get("fwd_median", it.get("metrics", {}).get("real_fwd_p50"))) for it in items]
+            fwd_p99_vals = [it.get("metrics", {}).get("fwd_p99", it.get("metrics", {}).get("real_fwd_p99")) for it in items]
+            fwd_vals = [it.get("metrics", {}).get("fwd_max", it.get("metrics", {}).get("real_fwd_max")) for it in items]
             warm_vals = [it.get("metrics", {}).get("warm_hit_rate_pct") for it in items if "warm_hit_rate_pct" in it.get("metrics", {})]
             cert_vals = [it.get("metrics", {}).get("certification_rate") for it in items if "certification_rate" in it.get("metrics", {})]
             nreal_mm = sum(float(it.get("metrics", {}).get("nreal_well_cond_mismatches", 0.0)) for it in items)
@@ -197,7 +214,14 @@ def summarize_report_to_snapshot(
                 "datasets": [str(it.get("dataset_id", "")) for it in items],
                 "count": int(sum(int(it.get("count", 0)) for it in items)),
                 "ns_per_poly_median": _finite_median(ns_vals),
+                "ns_per_poly_p90": _finite_median(ns_p90_vals),
+                "ns_per_poly_p99": _finite_median(ns_p99_vals),
+                "timed_window_ms": _finite_min(win_vals),
+                "bwd_p50": _finite_max(bwd_p50_vals),
+                "bwd_p99": _finite_max(bwd_p99_vals),
                 "bwd_max": _finite_max(bwd_vals),
+                "fwd_p50": _finite_max(fwd_p50_vals),
+                "fwd_p99": _finite_max(fwd_p99_vals),
                 "fwd_max": _finite_max(fwd_vals),
                 "warm_hit_rate_pct": _finite_min(warm_vals),
                 "certification_rate": _finite_min(cert_vals),
@@ -466,7 +490,7 @@ def render_markdown_dashboard(
 
     lines.append("## Measured Performance & Accuracy by Scenario Class")
     lines.append("")
-    lines.append("| Scenario Class | Solver | Status | Median Speed | `bwd_max` | `fwd_max` | Warm / Cert |")
+    lines.append("| Scenario Class | Solver | Status | Speed `P50 / P90 / P99` | `bwd (P50 / P99 / max)` | `fwd (P50 / P99 / max)` | Warm / Cert |")
     lines.append("| :--- | :--- | :---: | ---: | ---: | ---: | :--- |")
     for cls in all_classes:
         label = SCENARIO_LABELS.get(cls, cls)
@@ -483,17 +507,73 @@ def render_markdown_dashboard(
                 notes.append(f"warm={row['warm_hit_rate_pct']:.1f}%")
             if row.get("certification_rate") is not None:
                 notes.append(f"cert={100.0 * row['certification_rate']:.1f}%")
+            if row.get("nreal_well_cond_mismatches", 0) > 0:
+                notes.append(f"nreal_mis={int(row['nreal_well_cond_mismatches'])}")
             if row.get("false_certifications", 0) > 0:
                 notes.append(f"false_cert={int(row['false_certifications'])}")
             if row.get("d20_regressions", 0) > 0:
                 notes.append(f"d20_reg={int(row['d20_regressions'])}")
             if row.get("toms_table1_violations", 0) > 0:
                 notes.append(f"t1_viol={int(row['toms_table1_violations'])}")
+            p50 = _fmt_ns(row.get("ns_per_poly_median"))
+            p90 = _fmt_ns(row.get("ns_per_poly_p90")) if row.get("ns_per_poly_p90") else "—"
+            p99 = _fmt_ns(row.get("ns_per_poly_p99")) if row.get("ns_per_poly_p99") else "—"
+            spd_str = f"{p50} / {p90} / {p99}" if (p90 != "—" or p99 != "—") else p50
+            bwd_str = (
+                f"`{_fmt_sci(row.get('bwd_p50'))}` / `{_fmt_sci(row.get('bwd_p99'))}` / `{_fmt_sci(row.get('bwd_max'))}`"
+                if row.get("bwd_p50") is not None
+                else f"`{_fmt_sci(row.get('bwd_max'))}`"
+            )
+            fwd_str = (
+                f"`{_fmt_sci(row.get('fwd_p50'))}` / `{_fmt_sci(row.get('fwd_p99'))}` / `{_fmt_sci(row.get('fwd_max'))}`"
+                if row.get("fwd_p50") is not None
+                else f"`{_fmt_sci(row.get('fwd_max'))}`"
+            )
             lines.append(
-                f"| {label} | `{s['name']}` | {st} | {_fmt_ns(row.get('ns_per_poly_median'))} | "
-                f"`{_fmt_sci(row.get('bwd_max'))}` | `{_fmt_sci(row.get('fwd_max'))}` | "
+                f"| {label} | `{s['name']}` | {st} | {spd_str} | "
+                f"{bwd_str} | {fwd_str} | "
                 f"{', '.join(notes) if notes else '—'} |"
             )
+    lines.append("")
+
+    # Automatic Solver Configuration, Hardware/Threading Setup & Apples-to-Apples Fairness Legend
+    lines.append("## Solver Configuration, Test Setup & Apples-to-Apples Legend")
+    lines.append("")
+    topo_parts = [f"CPU: `{env.get('cpu_model', 'unknown')}`"]
+    if env.get("cpu_cores"):
+        topo_parts.append(f"Physical Cores: `{env['cpu_cores']}`")
+    if env.get("cpu_threads"):
+        topo_parts.append(f"Logical HW Threads: `{env['cpu_threads']}`")
+    if env.get("omp_threads"):
+        topo_parts.append(f"OpenMP Threads: `{env['omp_threads']}`")
+    if env.get("omp_chunk"):
+        topo_parts.append(f"OpenMP Chunk: `{env['omp_chunk']}`")
+    win_mins = [
+        r.get("timed_window_ms")
+        for s in solvers
+        for r in s.get("by_class", {}).values()
+        if r.get("timed_window_ms") and r.get("timed_window_ms") > 0
+    ]
+    if win_mins:
+        topo_parts.append(f"Min Timed Window: `{min(win_mins):.0f} ms`")
+    lines.append(f"- **Hardware & Threading Setup:** {' | '.join(topo_parts)}")
+    lines.append(f"- **Toolchain & Mode:** Compiler `{env.get('compiler', 'unknown')}` | Platform `{env.get('platform', 'unknown')}` | Mode `{latest.get('mode', 'full')}` | HW Tier `{hw_tier}`")
+    if env.get("methodology_notes"):
+        lines.append(f"- **Apples-to-Apples Notes & Caveats:** {env['methodology_notes']}")
+    lines.append("")
+    lines.append("| Solver | Version | Precision | ISA / Backend | Threads | Overall |")
+    lines.append("| :--- | :--- | :--- | :--- | ---: | :---: |")
+    for s in solvers:
+        prec = f"{s.get('coeff_type', 'FP64')} ({s.get('precision_bits', 53)}-bit)" if s.get("precision_bits", 53) > 0 else f"{s.get('coeff_type', 'MP')} (arbitrary)"
+        lines.append(
+            f"| `{s['name']}` | `{s.get('version', '')}` | {prec} | `{s.get('isa', '')}` | {int(s.get('threads', 1))} | {'PASS' if s.get('passed', True) else '**FAIL**'} |"
+        )
+    lines.append("")
+    lines.append(
+        "**Metric Legend:** `Speed P50 / P90 / P99` = median, 90th, and 99th percentile latency per polynomial (`ns/poly`) across timed repeats inside `adapter.solve()` only (layout conversion and workspace allocation run outside the timer in `adapter.prepare()`); "
+        "`bwd` = Oettli–Prager normwise backward error; `fwd` = minimum-bottleneck relative forward root error vs. 256-bit/512-bit dual oracle (or `real_fwd` in `REAL_ONLY` mode); "
+        "`nreal_mis` = well-conditioned real-root count mismatches; `warm` = warm-start hit rate; `cert` = certified root rate (`false_cert = 0` required)."
+    )
     lines.append("")
     return "\n".join(lines)
 
@@ -670,15 +750,41 @@ def render_html_dashboard(
             <th>Solver</th>
             <th>Status</th>
             <th class="num">Polys</th>
-            <th class="num">Median Speed</th>
-            <th class="num">bwd_max</th>
-            <th class="num">fwd_max</th>
+            <th class="num">Speed P50</th>
+            <th class="num">Speed P90 / P99</th>
+            <th class="num">bwd (P50 / P99 / max)</th>
+            <th class="num">fwd (P50 / P99 / max)</th>
             <th>Extra KPIs (Warm / Cert / Contract)</th>
           </tr>
         </thead>
         <tbody></tbody>
       </table>
     </div>
+  </section>
+
+  <section class="card">
+    <h2>Solver Configuration, Test Setup &amp; Apples-to-Apples Legend</h2>
+    <div id="setupMeta" class="meta-bar"></div>
+    <div style="overflow-x:auto;">
+      <table id="solverCfgTbl">
+        <thead>
+          <tr>
+            <th>Solver</th>
+            <th>Version</th>
+            <th>Precision</th>
+            <th>ISA / Backend</th>
+            <th class="num">Threads</th>
+            <th>Overall</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="muted" style="margin-top:10px;">
+      <strong>Metric Legend:</strong> <code>Speed P50 / P90 / P99</code> = median, 90th, and 99th percentile latency per polynomial inside <code>adapter.solve()</code> only (data layout conversion and workspace allocation occur outside the timer in <code>adapter.prepare()</code>).
+      <code>bwd</code> = Oettli&ndash;Prager normwise backward error; <code>fwd</code> = minimum-bottleneck relative forward error vs. 256/512-bit dual oracle (or <code>real_fwd</code> in <code>REAL_ONLY</code> mode);
+      <code>nreal_mis</code> = well-conditioned real-root count mismatches; <code>warm</code> = warm-start hit rate; <code>cert</code> = certified root rate (<code>false_cert=0</code> required).
+    </p>
   </section>
 
   <section class="card">
@@ -750,7 +856,7 @@ function renderTable() {{
       if (fStatus === "pass") continue;
       const tr = document.createElement("tr");
       tr.className = "row-fail";
-      tr.innerHTML = `<td><strong>${{label}}</strong></td><td><em>(no solver)</em></td><td><span class="pill-fail">MISSING (RED)</span></td><td class="num">0</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>Required contract scenario missing</td>`;
+      tr.innerHTML = `<td><strong>${{label}}</strong></td><td><em>(no solver)</em></td><td><span class="pill-fail">MISSING (RED)</span></td><td class="num">0</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>Required contract scenario missing</td>`;
       tbody.appendChild(tr);
       continue;
     }}
@@ -764,15 +870,41 @@ function renderTable() {{
       const kpis = [];
       if (row.warm_hit_rate_pct != null) kpis.push("warm=" + row.warm_hit_rate_pct.toFixed(1) + "%");
       if (row.certification_rate != null) kpis.push("cert=" + (100 * row.certification_rate).toFixed(1) + "%");
+      if (row.nreal_well_cond_mismatches > 0) kpis.push("nreal_mis=" + row.nreal_well_cond_mismatches);
       if (row.false_certifications > 0) kpis.push("false_cert=" + row.false_certifications);
       if (row.d20_regressions > 0) kpis.push("d20_reg=" + row.d20_regressions);
       if (row.toms_table1_violations > 0) kpis.push("t1_viol=" + row.toms_table1_violations);
+      const p90p99 = (row.ns_per_poly_p90 || row.ns_per_poly_p99) ? (fmtNs(row.ns_per_poly_p90) + " / " + fmtNs(row.ns_per_poly_p99)) : "—";
+      const bwdTriple = (row.bwd_p50 != null) ? (fmtSci(row.bwd_p50) + " / " + fmtSci(row.bwd_p99) + " / " + fmtSci(row.bwd_max)) : fmtSci(row.bwd_max);
+      const fwdTriple = (row.fwd_p50 != null) ? (fmtSci(row.fwd_p50) + " / " + fmtSci(row.fwd_p99) + " / " + fmtSci(row.fwd_max)) : fmtSci(row.fwd_max);
       const tr = document.createElement("tr");
       if (!ok) tr.className = "row-fail";
-      tr.innerHTML = `<td>${{label}}</td><td><code>${{sr.name}}</code></td><td><span class="${{ok ? "pill-pass" : "pill-fail"}}">${{ok ? "PASS" : "FAIL"}}</span></td><td class="num">${{row.count}}</td><td class="num">${{fmtNs(row.ns_per_poly_median)}}</td><td class="num"><code>${{fmtSci(row.bwd_max)}}</code></td><td class="num"><code>${{fmtSci(row.fwd_max)}}</code></td><td>${{kpis.join(", ") || "—"}}</td>`;
+      tr.innerHTML = `<td>${{label}}</td><td><code>${{sr.name}}</code></td><td><span class="${{ok ? "pill-pass" : "pill-fail"}}">${{ok ? "PASS" : "FAIL"}}</span></td><td class="num">${{row.count}}</td><td class="num">${{fmtNs(row.ns_per_poly_median)}}</td><td class="num">${{p90p99}}</td><td class="num"><code>${{bwdTriple}}</code></td><td class="num"><code>${{fwdTriple}}</code></td><td>${{kpis.join(", ") || "—"}}</td>`;
       tbody.appendChild(tr);
     }}
   }}
+  renderSolverConfig(s);
+}}
+
+function renderSolverConfig(s) {{
+  const sm = document.getElementById("setupMeta");
+  const cfgBody = document.querySelector("#solverCfgTbl tbody");
+  if (!sm || !cfgBody) return;
+  const e = s.env || {{}};
+  const bits = [];
+  if (e.cpu_cores) bits.push(`<span><strong>Physical Cores:</strong> <code>${{e.cpu_cores}}</code></span>`);
+  if (e.cpu_threads) bits.push(`<span><strong>HW Threads:</strong> <code>${{e.cpu_threads}}</code></span>`);
+  if (e.omp_threads) bits.push(`<span><strong>OMP Threads:</strong> <code>${{e.omp_threads}}</code></span>`);
+  if (e.omp_chunk) bits.push(`<span><strong>OMP Chunk:</strong> <code>${{e.omp_chunk}}</code></span>`);
+  if (e.methodology_notes) bits.push(`<span><strong>Fairness Notes:</strong> ${{e.methodology_notes}}</span>`);
+  sm.innerHTML = bits.join("");
+  cfgBody.innerHTML = "";
+  (s.solvers || []).forEach(sr => {{
+    const tr = document.createElement("tr");
+    const prec = sr.precision_bits > 0 ? `${{sr.coeff_type}} (${{sr.precision_bits}}-bit)` : `${{sr.coeff_type}} (arbitrary)`;
+    tr.innerHTML = `<td><code>${{sr.name}}</code></td><td><code>${{sr.version || ""}}</code></td><td>${{prec}}</td><td><code>${{sr.isa || ""}}</code></td><td class="num">${{sr.threads || 1}}</td><td><span class="${{sr.passed ? "pill-pass" : "pill-fail"}}">${{sr.passed ? "PASS" : "FAIL"}}</span></td>`;
+    cfgBody.appendChild(tr);
+  }});
 }}
 
 snapSel.addEventListener("change", () => {{ populateSolvers(); renderTable(); }});

@@ -32,9 +32,13 @@ struct FailureRecord {
 
 struct TimingStats {
     double ns_per_poly_median = 0.0;
+    double ns_per_poly_p90 = 0.0;
+    double ns_per_poly_p99 = 0.0;
     double ns_per_poly_iqr = 0.0;
     double ns_per_poly_min = 0.0;
     double mpolys_per_sec = 0.0;
+    double timed_window_ms = 0.0;
+    int inner_iters = 1;
     int repeats = 0;
 };
 
@@ -345,6 +349,8 @@ public:
         std::sort(errs.begin(), errs.end());
         double inv_n = N > 0 ? 1.0 / static_cast<double>(N) : 0.0;
         out.scalars["fwd_median"] = detail::quantile_sorted(errs, 0.50);
+        out.scalars["fwd_p50"] = out.scalars["fwd_median"];
+        out.scalars["fwd_p90"] = detail::quantile_sorted(errs, 0.90);
         out.scalars["fwd_p95"] = detail::quantile_sorted(errs, 0.95);
         out.scalars["fwd_p99"] = detail::quantile_sorted(errs, 0.99);
         out.scalars["fwd_p999"] = detail::quantile_sorted(errs, 0.999);
@@ -416,6 +422,8 @@ public:
         }
         std::sort(bwds.begin(), bwds.end());
         out.scalars["bwd_median"] = detail::quantile_sorted(bwds, 0.50);
+        out.scalars["bwd_p50"] = out.scalars["bwd_median"];
+        out.scalars["bwd_p90"] = detail::quantile_sorted(bwds, 0.90);
         out.scalars["bwd_p99"] = detail::quantile_sorted(bwds, 0.99);
         out.scalars["bwd_p999"] = detail::quantile_sorted(bwds, 0.999);
         out.scalars["bwd_max"] = bwds.empty() ? 0.0 : bwds.back();
@@ -455,6 +463,8 @@ public:
         std::size_t N = ds.num_polys();
         std::size_t matches = 0, mismatches = 0, well_cond_mismatches = 0, checked = 0;
         double real_fwd_max = 0.0;
+        std::vector<double> real_errs;
+        real_errs.reserve(N);
         for (std::size_t i = 0; i < N; ++i) {
             if (ds.records[i].exact_nreal < 0 || resp.nreal[i] < 0) continue;
             ++checked;
@@ -473,10 +483,13 @@ public:
                 if (got_r.size() == ref_r.size()) {
                     std::sort(got_r.begin(), got_r.end());
                     std::sort(ref_r.begin(), ref_r.end());
+                    double poly_e = 0.0;
                     for (std::size_t k = 0; k < got_r.size(); ++k) {
                         double e = std::fabs(got_r[k] - ref_r[k]) / std::max(1.0, std::fabs(ref_r[k]));
+                        if (e > poly_e) poly_e = e;
                         if (e > real_fwd_max) real_fwd_max = e;
                     }
+                    real_errs.push_back(poly_e);
                 }
             } else {
                 ++mismatches;
@@ -496,9 +509,13 @@ public:
                 }
             }
         }
+        std::sort(real_errs.begin(), real_errs.end());
         out.scalars["nreal_exact_match_rate"] = checked > 0 ? static_cast<double>(matches) / static_cast<double>(checked) : 1.0;
         out.scalars["nreal_mismatch_count"] = static_cast<double>(mismatches);
         out.scalars["nreal_well_cond_mismatches"] = static_cast<double>(well_cond_mismatches);
+        out.scalars["real_fwd_p50"] = detail::quantile_sorted(real_errs, 0.50);
+        out.scalars["real_fwd_p90"] = detail::quantile_sorted(real_errs, 0.90);
+        out.scalars["real_fwd_p99"] = detail::quantile_sorted(real_errs, 0.99);
         out.scalars["real_fwd_max"] = real_fwd_max;
     }
 
@@ -769,9 +786,14 @@ public:
                           const TimingStats& timing, DatasetMetrics& out, FailureCollector&) const override {
         out.timing = timing;
         out.scalars["ns_per_poly_median"] = timing.ns_per_poly_median;
+        out.scalars["ns_per_poly_p50"] = timing.ns_per_poly_median;
+        out.scalars["ns_per_poly_p90"] = timing.ns_per_poly_p90;
+        out.scalars["ns_per_poly_p99"] = timing.ns_per_poly_p99;
         out.scalars["ns_per_poly_iqr"] = timing.ns_per_poly_iqr;
         out.scalars["ns_per_poly_min"] = timing.ns_per_poly_min;
         out.scalars["mpolys_per_sec"] = timing.mpolys_per_sec;
+        out.scalars["timed_window_ms"] = timing.timed_window_ms;
+        out.scalars["inner_iters"] = static_cast<double>(timing.inner_iters);
     }
 
     void aggregate(const std::vector<DatasetMetrics>& per_dataset, AggregateMetrics& out) const override {

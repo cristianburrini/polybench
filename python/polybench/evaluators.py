@@ -28,9 +28,13 @@ class FailureRecord:
 @dataclass
 class TimingStats:
     ns_per_poly_median: float = 0.0
+    ns_per_poly_p90: float = 0.0
+    ns_per_poly_p99: float = 0.0
     ns_per_poly_iqr: float = 0.0
     ns_per_poly_min: float = 0.0
     mpolys_per_sec: float = 0.0
+    timed_window_ms: float = 0.0
+    inner_iters: int = 1
     repeats: int = 0
 
 
@@ -242,6 +246,8 @@ class ForwardAccuracyEvaluator(IEvaluator):
 
         s = np.sort(errs)
         out.scalars["fwd_median"] = float(np.quantile(s, 0.50)) if n else 0.0
+        out.scalars["fwd_p50"] = out.scalars["fwd_median"]
+        out.scalars["fwd_p90"] = float(np.quantile(s, 0.90)) if n else 0.0
         out.scalars["fwd_p95"] = float(np.quantile(s, 0.95)) if n else 0.0
         out.scalars["fwd_p99"] = float(np.quantile(s, 0.99)) if n else 0.0
         out.scalars["fwd_p999"] = float(np.quantile(s, 0.999)) if n else 0.0
@@ -293,6 +299,8 @@ class BackwardStabilityEvaluator(IEvaluator):
                         conj_max = max(conj_max, d_conj)
         s = np.sort(bwds)
         out.scalars["bwd_median"] = float(np.quantile(s, 0.50)) if n else 0.0
+        out.scalars["bwd_p50"] = out.scalars["bwd_median"]
+        out.scalars["bwd_p90"] = float(np.quantile(s, 0.90)) if n else 0.0
         out.scalars["bwd_p99"] = float(np.quantile(s, 0.99)) if n else 0.0
         out.scalars["bwd_p999"] = float(np.quantile(s, 0.999)) if n else 0.0
         out.scalars["bwd_max"] = float(s[-1]) if n else 0.0
@@ -319,6 +327,7 @@ class RealRootEvaluator(IEvaluator):
         assert resp.nreal is not None
         checked, matches, mismatches, well_cond_mismatches = 0, 0, 0, 0
         real_fwd_max = 0.0
+        real_errs: List[float] = []
         for i in range(ds.num_polys):
             exp = ds.records[i].exact_nreal
             got = int(resp.nreal[i])
@@ -336,8 +345,12 @@ class RealRootEvaluator(IEvaluator):
                     if abs(float(ref[k, 2] + ref[k, 3])) <= 1e-12 * max(1.0, math.hypot(float(ref[k, 0] + ref[k, 1]), float(ref[k, 2] + ref[k, 3])))
                 )
                 if len(got_r) == len(ref_r):
+                    poly_e = 0.0
                     for g, rf in zip(got_r, ref_r):
-                        real_fwd_max = max(real_fwd_max, abs(g - rf) / max(1.0, abs(rf)))
+                        e = abs(g - rf) / max(1.0, abs(rf))
+                        poly_e = max(poly_e, e)
+                        real_fwd_max = max(real_fwd_max, e)
+                    real_errs.append(poly_e)
             else:
                 mismatches += 1
                 singular_bifurcation = False
@@ -347,9 +360,13 @@ class RealRootEvaluator(IEvaluator):
                 if not singular_bifurcation:
                     well_cond_mismatches += 1
                     _add_failure(failures, ds, i, self.name, f"nreal mismatch: got {got}, expected {exp}")
+        rs = np.sort(real_errs) if real_errs else np.array([], dtype=np.float64)
         out.scalars["nreal_exact_match_rate"] = (matches / checked) if checked else 1.0
         out.scalars["nreal_mismatch_count"] = float(mismatches)
         out.scalars["nreal_well_cond_mismatches"] = float(well_cond_mismatches)
+        out.scalars["real_fwd_p50"] = float(np.quantile(rs, 0.50)) if len(rs) else 0.0
+        out.scalars["real_fwd_p90"] = float(np.quantile(rs, 0.90)) if len(rs) else 0.0
+        out.scalars["real_fwd_p99"] = float(np.quantile(rs, 0.99)) if len(rs) else 0.0
         out.scalars["real_fwd_max"] = real_fwd_max
 
     def aggregate(self, per_dataset: List[DatasetMetrics], out_agg: Dict[str, float]) -> None:
@@ -523,9 +540,10 @@ class WarmStartEvaluator(IEvaluator):
 class PerformanceEvaluator(IEvaluator):
     name = "PerformanceEvaluator"
 
-    def __init__(self, warmup: int = 1, repeats: int = 5) -> None:
+    def __init__(self, warmup: int = 1, repeats: int = 5, min_bench_ms: float = 0.0) -> None:
         self.warmup = warmup
         self.repeats = repeats
+        self.min_bench_ms = min_bench_ms
 
     def evaluate_dataset(
         self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
@@ -533,6 +551,11 @@ class PerformanceEvaluator(IEvaluator):
     ) -> None:
         out.timing = timing
         out.scalars["ns_per_poly_median"] = timing.ns_per_poly_median
+        out.scalars["ns_per_poly_p50"] = timing.ns_per_poly_median
+        out.scalars["ns_per_poly_p90"] = timing.ns_per_poly_p90
+        out.scalars["ns_per_poly_p99"] = timing.ns_per_poly_p99
         out.scalars["ns_per_poly_iqr"] = timing.ns_per_poly_iqr
         out.scalars["ns_per_poly_min"] = timing.ns_per_poly_min
         out.scalars["mpolys_per_sec"] = timing.mpolys_per_sec
+        out.scalars["timed_window_ms"] = timing.timed_window_ms
+        out.scalars["inner_iters"] = float(timing.inner_iters)

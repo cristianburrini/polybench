@@ -311,8 +311,39 @@ def test_dashboard_red_warn_and_green_cycle(tmp_path: Path):
         "dashboard", "ingest", "--report", str(r3), "--history", str(hist),
         "--platform", "linux-x86_64", "--entry-point", "cpp", "--hw-tier", "certified-reference",
         "--commit-sha", "ddd4444", "--require-class", "toms_table1", "--require-class", "industry_classics",
+        "--cpu-cores", "4", "--cpu-threads", "8", "--omp-threads", "8", "--omp-chunk", "16",
+        "--notes", "Layout-neutral prepare() enabled; equal chunk=16.",
     ]) == 0
     assert cli_main(["dashboard", "check", "--history", str(hist), "--max-slowdown-pct", "15"]) == 1
+    out_cfg = tmp_path / "dash_cfg"
+    assert cli_main(["dashboard", "build", "--history", str(hist), "--out-dir", str(out_cfg)]) == 0
+    md_cfg = (out_cfg / "DASHBOARD.md").read_text(encoding="utf-8")
+    html_cfg = (out_cfg / "index.html").read_text(encoding="utf-8")
+    assert "Solver Configuration, Test Setup & Apples-to-Apples Legend" in md_cfg
+    assert "Physical Cores: `4`" in md_cfg and "OpenMP Chunk: `16`" in md_cfg
+    assert "Layout-neutral prepare() enabled" in md_cfg
+    assert "solverCfgTbl" in html_cfg and "Metric Legend" in html_cfg
+
+
+def test_min_bench_ms_and_p50_p90_p99_percentiles(tmp_path: Path):
+    """Verify min_bench_ms timed window calibration and P50/P90/P99 latency & error metrics."""
+    shard = tmp_path / "timed.pbench"
+    _make_quad_shard(shard, "timed_ds", lanes=8, steps=1, exact_bits=53)
+    ds = pb.read_pbench_file(shard)
+    runner = pb.Runner(evaluators=[
+        pb.ForwardAccuracyEvaluator(),
+        pb.BackwardStabilityEvaluator(),
+        pb.PerformanceEvaluator(warmup=1, repeats=5, min_bench_ms=40.0),
+    ])
+    rep = runner.run_solver(NumpyQuadBatchAdapter(), [ds], mode="full")
+    assert rep.passed
+    m = rep.datasets[0].scalars
+    assert m["timed_window_ms"] >= 30.0
+    assert m["inner_iters"] >= 1.0
+    for key in ("ns_per_poly_p50", "ns_per_poly_p90", "ns_per_poly_p99",
+                "bwd_p50", "bwd_p90", "bwd_p99", "fwd_p50", "fwd_p90", "fwd_p99"):
+        assert key in m and np.isfinite(m[key])
+    assert m["ns_per_poly_p99"] >= m["ns_per_poly_p50"]
 
 
 def test_cpp_python_binary_interop(tmp_path: Path):

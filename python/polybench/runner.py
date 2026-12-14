@@ -277,6 +277,7 @@ class Runner:
         allow_coeff_downcast: bool = False,
         bench_warmup: int = 1,
         bench_repeats: int = 3,
+        min_bench_ms: float = 0.0,
         repro_dir: Optional[Union[str, Path]] = None,
         gate: Optional[GatePolicy] = None,
     ) -> SolverReport:
@@ -286,11 +287,13 @@ class Runner:
         failures: List[FailureRecord] = []
         overall_passed = True
 
-        # Respect warmup/repeats on PerformanceEvaluator if customized
+        # Respect warmup/repeats/min_bench_ms on PerformanceEvaluator if customized
         for ev in self.evaluators:
             if isinstance(ev, PerformanceEvaluator):
                 bench_warmup = ev.warmup
                 bench_repeats = ev.repeats
+                if ev.min_bench_ms > 0.0:
+                    min_bench_ms = ev.min_bench_ms
 
         for raw_ds in datasets:
             lanes = select_lanes_for_dataset(
@@ -351,19 +354,46 @@ class Runner:
                 continue
 
             reps = max(1, bench_repeats)
+            inner_iters = 1
+            if min_bench_ms > 0.0:
+                target_per_rep_ms = min_bench_ms / reps
+                cal_goal_ms = min(10.0, max(1.0, target_per_rep_ms * 0.25))
+                cal_iters = 1
+                cal_ms = 0.0
+                while cal_iters < 5_000_000:
+                    ct0 = time.perf_counter_ns()
+                    for _ in range(cal_iters):
+                        st = adapter.solve(req, resp)
+                    ct1 = time.perf_counter_ns()
+                    cal_ms = (ct1 - ct0) * 1e-6
+                    if cal_ms >= cal_goal_ms:
+                        break
+                    cal_iters *= 2
+                if cal_ms < target_per_rep_ms:
+                    inner_iters = max(1, min(int(math.ceil(cal_iters * target_per_rep_ms / max(cal_ms, 1e-4))), 5_000_000))
+                else:
+                    inner_iters = cal_iters
             samples = []
+            total_window_ms = 0.0
             for _ in range(reps):
                 t0 = time.perf_counter_ns()
-                st = adapter.solve(req, resp)
+                for _ in range(inner_iters):
+                    st = adapter.solve(req, resp)
                 t1 = time.perf_counter_ns()
-                samples.append((t1 - t0) / ds.num_polys)
+                dt_ns = t1 - t0
+                total_window_ms += dt_ns * 1e-6
+                samples.append(dt_ns / (ds.num_polys * inner_iters))
             samples.sort()
             med = float(np.median(samples))
             timing = TimingStats(
                 ns_per_poly_median=med,
+                ns_per_poly_p90=float(np.quantile(samples, 0.90)),
+                ns_per_poly_p99=float(np.quantile(samples, 0.99)),
                 ns_per_poly_iqr=float(np.quantile(samples, 0.75) - np.quantile(samples, 0.25)),
                 ns_per_poly_min=float(samples[0]),
                 mpolys_per_sec=(1000.0 / med) if med > 0 else 0.0,
+                timed_window_ms=total_window_ms,
+                inner_iters=inner_iters,
                 repeats=reps,
             )
 

@@ -1091,6 +1091,111 @@ def gen_v3_gap_and_industry_shards(out_dir: Path, n_cmplx_nb: int = 2000) -> Non
     )
 
 
+def gen_v4_soak_shards(out_dir: Path) -> None:
+    """High-volume 2-oracle validated throughput/soak shards (datasets-v4) exceeding L1/L2 cache
+    so prolonged 5s-30s soak benchmarks reflect realistic memory & multi-core scaling."""
+    # 1. perf_quartic_real_16k: 16,384 well-conditioned real quartics (mixed 4R / 2R+2C / 4C)
+    rng = np.random.default_rng(40401)
+    q_real: List[np.ndarray] = []
+    for i in range(16384):
+        kind = i % 3
+        if kind == 0:
+            roots = [complex(float(x), 0.0) for x in rng.uniform(-5.0, 5.0, size=4)]
+            q_real.append(_poly_from_roots_f64(roots, real_coeffs=True))
+        elif kind == 1:
+            r1, r2 = rng.uniform(-5.0, 5.0, size=2)
+            a = float(rng.uniform(-4.0, 4.0))
+            b = float(rng.uniform(0.3, 4.0))
+            q_real.append(_poly_from_roots_f64([complex(float(r1), 0.0), complex(float(r2), 0.0), complex(a, b), complex(a, -b)], real_coeffs=True))
+        else:
+            a1, a2 = rng.uniform(-4.0, 4.0, size=2)
+            b1, b2 = rng.uniform(0.3, 4.0, size=2)
+            q_real.append(_poly_from_roots_f64([complex(float(a1), float(b1)), complex(float(a1), float(-b1)), complex(float(a2), float(b2)), complex(float(a2), float(-b2))], real_coeffs=True))
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="perf_quartic_real_16k",
+        coeffs_list=q_real,
+        kind="R64",
+        bits=256,
+        meta={
+            "summary": "16,384 well-conditioned real quartics (balanced 4R / 2R2C / 4C) for sustained 5s-30s throughput soak & out-of-L1/L2 memory benchmarking.",
+            "math_family": "well_conditioned_quartic_soak",
+            "failure_modes_targeted": ["cache_streaming", "omp_scaling", "branch_mix"],
+            "domain_tags": ["soak", "throughput", "quartic"],
+            "tags": ["quartic", "real", "soak", "throughput", "pareto"],
+            "multiplicity_max": 1,
+            "recommended_for": ["pareto_bench", "soak"],
+            "sampling_policy": "stratified",
+            "default_sample_count": 256,
+        },
+    )
+
+    # 2. perf_quartic_cmplx_8k: 8,192 well-conditioned complex quartics
+    rng_c = np.random.default_rng(40402)
+    q_cmplx: List[np.ndarray] = []
+    for _ in range(8192):
+        re = rng_c.uniform(-5.0, 5.0, size=4)
+        im = rng_c.uniform(-5.0, 5.0, size=4)
+        roots = [complex(float(r), float(ii)) for r, ii in zip(re, im)]
+        c = np.array([1.0 + 0.0j], dtype=np.complex128)
+        for z in roots:
+            c = np.convolve(c, np.array([-z, 1.0 + 0.0j], dtype=np.complex128))
+        q_cmplx.append(c)
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="perf_quartic_cmplx_8k",
+        coeffs_list=q_cmplx,
+        kind="C64",
+        bits=256,
+        meta={
+            "summary": "8,192 well-conditioned complex-coefficient quartics for sustained 5s-30s complex throughput soak benchmarking.",
+            "math_family": "well_conditioned_cmplx_quartic_soak",
+            "failure_modes_targeted": ["cache_streaming", "omp_scaling", "complex_simd"],
+            "domain_tags": ["soak", "throughput", "complex_quartic"],
+            "tags": ["quartic", "complex", "soak", "throughput", "pareto"],
+            "multiplicity_max": 1,
+            "recommended_for": ["pareto_bench", "soak"],
+            "sampling_policy": "stratified",
+            "default_sample_count": 256,
+        },
+    )
+
+    # 3-5. perf_poly_d08_8k, perf_poly_d16_4k, perf_poly_d32_2k
+    for deg, cnt, seed in [(8, 8192, 40408), (16, 4096, 40416), (32, 2048, 40432)]:
+        rng_d = np.random.default_rng(seed)
+        polys: List[np.ndarray] = []
+        for _ in range(cnt):
+            # Well-conditioned roots on perturbed annulus (balanced real & conjugate pairs)
+            n_real = 2 if (deg % 2 == 0) else 1
+            roots_c: List[complex] = [complex(float(x), 0.0) for x in rng_d.uniform(-2.0, 2.0, size=n_real)]
+            n_pairs = (deg - n_real) // 2
+            angles = np.linspace(0.15, math.pi - 0.15, n_pairs) + rng_d.uniform(-0.08, 0.08, size=n_pairs)
+            radii = rng_d.uniform(0.6, 1.8, size=n_pairs)
+            for rad, ang in zip(radii, angles):
+                z = complex(float(rad * math.cos(ang)), float(rad * math.sin(ang)))
+                roots_c.append(z)
+                roots_c.append(z.conjugate())
+            polys.append(_poly_from_roots_f64(roots_c, real_coeffs=True))
+        _write_shard_via_libmps(
+            out_dir,
+            dataset_id=f"perf_poly_d{deg:02d}_{cnt // 1024}k",
+            coeffs_list=polys,
+            kind="R64",
+            bits=256,
+            meta={
+                "summary": f"{cnt:,} well-conditioned real degree-{deg} polynomials for sustained 5s-30s throughput soak & cache-streaming benchmarks.",
+                "math_family": f"well_conditioned_d{deg}_soak",
+                "failure_modes_targeted": ["cache_streaming", "omp_scaling", "general_degree_throughput"],
+                "domain_tags": ["soak", "throughput", "general_poly"],
+                "tags": ["general_poly", "real", "soak", "throughput", "pareto"],
+                "multiplicity_max": 1,
+                "recommended_for": ["pareto_bench", "soak"],
+                "sampling_policy": "stratified",
+                "default_sample_count": 256,
+            },
+        )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default=str(REPO_ROOT / "datasets_out"))
@@ -1110,7 +1215,8 @@ def main() -> int:
     gen_warm_sequences(out)
     gen_aurentz_1_20(out, force=args.rebuild_aurentz)
     gen_v3_gap_and_industry_shards(out, n_cmplx_nb=args.n_complex)
-    print(f"\nAll 40 public shards generated successfully in {out}")
+    gen_v4_soak_shards(out)
+    print(f"\nAll 45 public shards (datasets-v4) generated successfully in {out}")
     return 0
 
 
