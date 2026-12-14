@@ -165,17 +165,26 @@ class DatasetStore:
             if cand.exists():
                 self._verify_sha256(cand, entry)
                 return cand
-        # 2. Check cache
+        # 2. Check cache (if stale/corrupt and a download URL is available, refresh it)
         cached = self.cache_dir / entry.file
+        has_url = bool(entry.url and entry.url.startswith(("http://", "https://")))
         if cached.exists():
-            self._verify_sha256(cached, entry)
-            return cached
+            try:
+                self._verify_sha256(cached, entry)
+                return cached
+            except ValueError:
+                if not has_url:
+                    raise
         # 3. Download from URL if provided
-        if entry.url and entry.url.startswith(("http://", "https://")):
+        if has_url:
             cached.parent.mkdir(parents=True, exist_ok=True)
             tmp = cached.with_suffix(cached.suffix + ".tmp")
             urllib.request.urlretrieve(entry.url, tmp)
-            self._verify_sha256(tmp, entry)
+            try:
+                self._verify_sha256(tmp, entry)
+            except Exception:
+                tmp.unlink(missing_ok=True)
+                raise
             tmp.replace(cached)
             return cached
         raise FileNotFoundError(f"Shard {entry.file} not found locally or via URL {entry.url!r}")

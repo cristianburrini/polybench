@@ -205,6 +205,45 @@ def test_manifest_catalog_and_cli(tmp_path: Path, capsys):
     assert len(lines) == 2 and all("text" in d for d in lines)
 
 
+def test_stale_cache_refreshes_from_url(tmp_path: Path, monkeypatch):
+    """When a persistent cache holds an outdated shard with a mismatched SHA-256,
+    resolve_and_fetch must re-download from entry.url and verify the fresh digest."""
+    fresh_src = tmp_path / "fresh" / "s.pbench"
+    _make_quad_shard(fresh_src, "s", lanes=3, steps=1, exact_bits=53)
+    fresh_sha = pb.manifest.sha256_file(fresh_src)
+
+    cache_dir = tmp_path / "cache"
+    cache_dir.mkdir()
+    stale = cache_dir / "s.pbench"
+    stale.write_bytes(b"stale-v1-bytes")
+
+    entry = pb.ManifestEntry(
+        id="s",
+        file="s.pbench",
+        sha256=fresh_sha,
+        url="https://example.invalid/s.pbench",
+    )
+    calls = []
+
+    def fake_urlretrieve(url: str, dst: Path):
+        calls.append(url)
+        Path(dst).write_bytes(fresh_src.read_bytes())
+        return str(dst), None
+
+    monkeypatch.setattr(pb.manifest.urllib.request, "urlretrieve", fake_urlretrieve)
+    store = pb.DatasetStore(cache_dir=cache_dir)
+    resolved = store.resolve_and_fetch(entry)
+    assert resolved == stale
+    assert calls == ["https://example.invalid/s.pbench"]
+    assert pb.manifest.sha256_file(resolved) == fresh_sha
+
+    # Without a download URL, a SHA-256 mismatch must still fail loudly
+    stale.write_bytes(b"corrupt")
+    entry_no_url = pb.ManifestEntry(id="s", file="s.pbench", sha256=fresh_sha, url="")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        store.resolve_and_fetch(entry_no_url)
+
+
 def test_cpp_python_binary_interop(tmp_path: Path):
     """If the C++ test binary is built, verify C++ reads Python-written .pbench byte-identically."""
     repo_root = Path(__file__).resolve().parent.parent

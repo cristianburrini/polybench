@@ -607,7 +607,13 @@ public:
                                  "Cluster union contains " + std::to_string(union_targets.size()) +
                                  " < " + std::to_string(kv.second.size()) + " oracle roots");
                 }
-                for (std::size_t u : kv.second) adj[u] = union_targets;
+                for (std::size_t u : kv.second) {
+                    // Element-wise copy avoids a GCC 13 -Werror=stringop-overflow false positive
+                    // inside std::vector<int>::operator= when inlined.
+                    adj[u].clear();
+                    adj[u].reserve(union_targets.size());
+                    for (int t : union_targets) adj[u].push_back(t);
+                }
             }
             int matched = detail::max_bipartite_matching(n_left, n_right, adj);
             if (matched < n_left) {
