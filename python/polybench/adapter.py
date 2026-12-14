@@ -99,6 +99,8 @@ class MultiLaneRequest:
         self.lane_offsets = ds.lane_offsets
         self.degrees = np.asarray([r.degree for r in ds.records], dtype=np.int32)
         self.mp_coeffs_str = ds.mp_coeffs_str
+        self.dataset_id: str = ds.dataset_id
+        self.case_ids: List[str] = list(ds.case_ids)
 
         dtype = (
             np.complex64 if (self.is_complex and coeff_type == NumericType.FP32) else

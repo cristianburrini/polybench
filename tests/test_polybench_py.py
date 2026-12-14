@@ -429,3 +429,214 @@ def test_interval_and_first_root_evaluators_py(tmp_path: Path):
     assert sc["false_hit_count"] == 0.0
     assert sc["first_root_fwd_max"] < 1e-14
 
+
+def test_solver_registry_symmetry_and_lookup():
+    """Verify adapters/registry.json is alphabetically sorted, symmetric, and keeps polypp public-SDK-only."""
+    repo_root = Path(__file__).resolve().parent.parent
+    reg_path = repo_root / "adapters" / "registry.json"
+    assert reg_path.is_file()
+
+    entries = pb.load_registry(reg_path)
+    ids = [e["id"] for e in entries]
+    assert ids == sorted(ids, key=str.lower)
+    assert set(ids) >= {"eigen3", "ferrari", "gsl", "mpsolve", "numpy", "polypp", "scipy", "yuksel"}
+
+    required_keys = {"id", "name", "language", "license", "website", "download_url", "install_cmd", "capabilities", "notes"}
+    for e in entries:
+        assert required_keys.issubset(e.keys()), f"Missing keys in {e.get('id')}"
+        assert any(k in e for k in ("adapter_cpp", "adapter_python"))
+        if "adapter_cpp" in e:
+            assert (repo_root / e["adapter_cpp"]).is_file(), f"Missing {e['adapter_cpp']}"
+        if "adapter_python" in e:
+            py_rel = e["adapter_python"].split(":")[0]
+            assert (repo_root / py_rel).is_file(), f"Missing {py_rel}"
+
+    polypp_entry = pb.get_solver_entry("polypp", reg_path)
+    assert "Proprietary" in polypp_entry["license"]
+    sdk_hdr = (repo_root / polypp_entry["adapter_cpp"]).read_text(encoding="utf-8")
+    assert "polypp_capi.h" in sdk_hdr
+    assert "core/" not in sdk_hdr
+
+    yuksel_entry = pb.get_solver_entry("yuksel", reg_path)
+    assert yuksel_entry["license"] == "MIT"
+    with pytest.raises(KeyError):
+        pb.get_solver_entry("nonexistent_solver_xyz", reg_path)
+
+
+def test_callable_and_subprocess_cli_adapters_with_timeout(tmp_path: Path):
+    """Verify CallableAdapter (scalar, batched, real-only) and SubprocessCliAdapter with hang/timeout recovery."""
+    shard = tmp_path / "generic_quad.pbench"
+    _make_quad_shard(shard, "gen_q", lanes=4, steps=1, exact_bits=53)
+    ds = pb.read_pbench_file(shard)
+
+    runner = pb.Runner(evaluators=[
+        pb.ForwardAccuracyEvaluator(),
+        pb.BackwardStabilityEvaluator(),
+        pb.RealRootEvaluator(),
+    ])
+
+    # 1) Scalar CallableAdapter
+    a_scalar = pb.CallableAdapter("py-np-roots", lambda c: np.roots(c[::-1]))
+    rep_s = runner.run_solver(a_scalar, [ds], mode="full", gate=pb.GatePolicy(max_bwd_err=1e-12, max_fwd_err=1e-12))
+    assert rep_s.passed
+
+    # 2) Batched CallableAdapter
+    def _batched_quad(v: np.ndarray):
+        b = v[1] / v[2]
+        c = v[0] / v[2]
+        d = np.sqrt(np.maximum(0.0, b * b - 4.0 * c))
+        return np.stack([0.5 * (-b + d), 0.5 * (-b - d)], axis=1), np.full(v.shape[1], 2, dtype=np.int32)
+
+    a_batch = pb.CallableAdapter("py-quad-batched", _batched_quad, batched=True, real_only=True)
+    rep_b = runner.run_solver(a_batch, [ds], mode="full", eval_mode=pb.EvalMode.REAL_ONLY)
+    assert rep_b.passed
+
+    # 3) SubprocessCliAdapter with simulated hang on case_m1_t0
+    worker = tmp_path / "jsonl_worker.py"
+    worker.write_text(
+        "import json, sys, time, numpy as np\n"
+        "for line in sys.stdin:\n"
+        "    if not line.strip(): continue\n"
+        "    req = json.loads(line)\n"
+        "    if req['case_id'].endswith('/case_m1_t0'):\n"
+        "        time.sleep(5.0)\n"
+        "    c = np.asarray(req['coeffs'], dtype=np.float64)\n"
+        "    rs = np.roots(c[::-1])\n"
+        "    out = {'status': 'ok', 'nreal': len(rs), 'roots': [[float(z.real), float(z.imag)] for z in rs]}\n"
+        "    sys.stdout.write(json.dumps(out) + '\\n')\n"
+        "    sys.stdout.flush()\n",
+        encoding="utf-8",
+    )
+    a_cli = pb.SubprocessCliAdapter("py-jsonl-hangtest", [sys.executable, "-u", str(worker)], timeout_s=0.4)
+    rep_c = runner.run_solver(a_cli, [ds], mode="full", gate=pb.GatePolicy(max_non_finite=0.0))
+    assert a_cli.timeout_cases == ["gen_q/case_m1_t0"]
+    assert not rep_c.passed  # NaN roots from hung case must fail non-finite gate
+    assert rep_c.datasets[0].scalars["non_finite_count"] >= 1.0
+
+
+def test_build_cpp_cli_adapter_and_posix_hang_isolation(tmp_path: Path):
+    """When g++ is available on POSIX, verify cached C++ compilation & fork()+alarm() hang isolation."""
+    import os
+    import shutil
+
+    if os.name != "posix" or not shutil.which("g++"):
+        pytest.skip("POSIX g++ required for fork()+alarm() C++ hang isolation test")
+
+    shard = tmp_path / "cpp_hang.pbench"
+    coeffs = [
+        np.array([-2.0, 1.0, 1.0], dtype=np.float64),        # roots -2, 1
+        np.array([-1000.0, 0.0, 1.0], dtype=np.float64),     # triggers intentional hang
+        np.array([-6.0, -1.0, 1.0], dtype=np.float64),       # roots -2, 3
+    ]
+    roots = [
+        np.array([[-2.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]]),
+        np.array([[-np.sqrt(1000.0), 0.0, 0.0, 0.0], [np.sqrt(1000.0), 0.0, 0.0, 0.0]]),
+        np.array([[-2.0, 0.0, 0.0, 0.0], [3.0, 0.0, 0.0, 0.0]]),
+    ]
+    pb.write_pbench_file(
+        shard,
+        dataset_id="cpp_hang_ds",
+        meta={"tags": ["quadratic"]},
+        coeffs_list=coeffs,
+        roots_dd_list=roots,
+        case_names=["ok_0", "hang_1", "ok_2"],
+        exact_nreal=[2, 2, 2],
+    )
+    ds = pb.read_pbench_file(shard)
+    adapter = pb.build_cpp_cli_adapter(
+        "test-cpp-quad-hang",
+        includes_cpp="#include <cmath>",
+        solve_body_cpp=(
+            "if (c_real[0] < -999.0) { volatile int spin = 1; while (spin) {} }\n"
+            "double b = c_real[1] / c_real[2], c = c_real[0] / c_real[2];\n"
+            "double d = std::sqrt(std::max(0.0, b * b - 4.0 * c));\n"
+            "out.nreal = 2;\n"
+            "out.roots[0] = {0.5 * (-b - d), 0.0};\n"
+            "out.roots[1] = {0.5 * (-b + d), 0.0};\n"
+        ),
+        cache_dir=tmp_path / "cpp_cache",
+        real_only=True,
+        timeout_s=1.0,
+    )
+    req = pb.MultiLaneRequest(ds, mode=pb.EvalMode.REAL_ONLY)
+    resp = pb.MultiLaneResponse(req)
+    assert adapter.solve(req, resp) == pb.SolveStatus.OK
+    assert adapter.timeout_cases == ["cpp_hang_ds/hang_1"]
+    assert abs(resp.roots[0][0].real - (-2.0)) < 1e-14
+    assert np.all(np.isnan(resp.roots[1].real))
+    assert abs(resp.roots[2][1].real - 3.0) < 1e-14
+
+
+def test_notebook_html_and_plot_diagnostics(tmp_path: Path):
+    """Verify notebook HTML registry/triage renderers, case summary, and optional matplotlib plot."""
+    repo_root = Path(__file__).resolve().parent.parent
+    reg_html = pb.notebook.render_solver_registry_html(repo_root / "adapters" / "registry.json")
+    assert "polybench Solver Registry" in reg_html
+    assert reg_html.index("eigen3") < reg_html.index("polypp") < reg_html.index("yuksel")
+
+    shard = tmp_path / "nb_quad.pbench"
+    _make_quad_shard(shard, "nb_q", lanes=3, steps=1, exact_bits=53)
+    ds = pb.read_pbench_file(shard)
+    runner = pb.Runner(evaluators=[pb.ForwardAccuracyEvaluator(), pb.RealRootEvaluator()])
+    rep = runner.run_solver(NumpyQuadBatchAdapter(), [ds], mode="full")
+
+    dash_html = pb.notebook.render_troubleshooting_html(
+        rep,
+        title="Unit Test Triage",
+        timeout_cases={"numpy-quad-batch": ["nb_q/case_m0_t0"]},
+    )
+    assert "Unit Test Triage" in dash_html
+    assert "HANG / TIMEOUT" in dash_html
+    assert "nb_q/case_m0_t0" in dash_html
+
+    info = pb.notebook.inspect_case_summary(
+        ds, "case_m0_t0", solver_roots=[1.0, -2.0], solver_nreal=2, solver_name="unit-solver"
+    )
+    assert info["case_id"] == "nb_q/case_m0_t0"
+    assert info["exact_nreal"] == 2
+    assert info["fwd_err"] < 1e-14
+
+    try:
+        import matplotlib  # noqa: F401
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return
+    png_path = tmp_path / "diag.png"
+    fig = pb.notebook.plot_case_diagnostics(
+        ds, "case_m0_t0", solver_roots=[1.0, -2.0], solver_nreal=2, solver_name="unit-solver", save_path=png_path
+    )
+    plt.close(fig)
+    assert png_path.is_file() and png_path.stat().st_size > 1000
+
+
+def test_executed_notebooks_valid_and_yuksel_neutral():
+    """Verify both shipped notebooks are valid nbformat v4 with executed outputs, zero errors, and Yuksel neutrality."""
+    repo_root = Path(__file__).resolve().parent.parent
+    wb_path = repo_root / "notebooks" / "polybench_workbench.ipynb"
+    yk_path = repo_root / "notebooks" / "repros" / "yuksel_cyPolynomial_toms_audit.ipynb"
+
+    for p in (wb_path, yk_path):
+        assert p.is_file(), f"Missing notebook {p}"
+        nb = json.loads(p.read_text(encoding="utf-8"))
+        assert nb["nbformat"] == 4
+        code_cells = [c for c in nb["cells"] if c.get("cell_type") == "code"]
+        assert len(code_cells) >= 3
+        has_html = False
+        has_png = False
+        for cell in code_cells:
+            for out in cell.get("outputs", []):
+                assert out.get("output_type") != "error", f"Error output in {p.name}: {out}"
+                data = out.get("data", {})
+                if "text/html" in data:
+                    has_html = True
+                if "image/png" in data:
+                    has_png = True
+        assert has_html, f"Expected inline HTML output in {p.name}"
+        assert has_png, f"Expected embedded matplotlib PNG output in {p.name}"
+
+    yk_text = yk_path.read_text(encoding="utf-8")
+    assert "polypp" not in yk_text.lower(), "Yuksel repro notebook must remain 100% solver-neutral"
+    assert "quartic_toms_table1_26/case_22" in yk_text
+
+

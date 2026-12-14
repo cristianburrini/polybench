@@ -49,10 +49,19 @@ from .format import (
     write_pbench_file,
 )
 from . import dashboard
+from . import notebook
+from .adapters_generic import (
+    CallableAdapter,
+    SubprocessCliAdapter,
+    build_cpp_cli_adapter,
+    get_solver_entry,
+    load_registry,
+    load_yuksel_cypoly_adapter,
+)
 from .manifest import DatasetStore, ManifestEntry, build_manifest_from_dir
 from .runner import BenchmarkReport, GatePolicy, Runner, SolverReport, SplitMix64
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 __all__ = [
     "__version__",
@@ -103,4 +112,12 @@ __all__ = [
     "SolverReport",
     "BenchmarkReport",
     "SplitMix64",
+    "dashboard",
+    "notebook",
+    "CallableAdapter",
+    "SubprocessCliAdapter",
+    "build_cpp_cli_adapter",
+    "load_registry",
+    "get_solver_entry",
+    "load_yuksel_cypoly_adapter",
 ]

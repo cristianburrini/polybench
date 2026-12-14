@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "description": "Symmetric, solver-neutral registry of univariate polynomial root-finders supported by polybench. Listed alphabetically; community PRs welcome under identical accuracy and timing rules.",
+  "solvers": [
+    {
+      "id": "eigen3",
+      "name": "Eigen3 PolynomialSolver / ComplexEigenSolver",
+      "language": "C++",
+      "license": "MPL-2.0",
+      "website": "https://eigen.tuxfamily.org/",
+      "download_url": "https://gitlab.com/libeigen/eigen/-/releases",
+      "install_cmd": "apt-get install libeigen3-dev",
+      "capabilities": ["real", "complex", "fp64", "omp"],
+      "adapter_cpp": "adapters/cpp/eigen_adapter.hpp",
+      "notes": "Companion-matrix QR / Schur eigenvalues via unsupported/Eigen/Polynomials (real) and ComplexEigenSolver (complex)."
+    },
+    {
+      "id": "ferrari",
+      "name": "Vectorized Closed-Form Ferrari (NumPy reference)",
+      "language": "Python",
+      "license": "MIT",
+      "website": "https://en.wikipedia.org/wiki/Quartic_equation",
+      "download_url": "https://github.com/cristianburrini/polybench",
+      "install_cmd": "pip install numpy",
+      "capabilities": ["real", "fp64", "quartic_only"],
+      "adapter_python": "adapters/python/numpy_adapters.py:FerrariNumpyAdapter",
+      "notes": "Textbook vectorized closed-form quartic formula illustrating speed-vs-stability trade-offs on ill-conditioned quartics."
+    },
+    {
+      "id": "gsl",
+      "name": "GNU Scientific Library (gsl_poly_complex_solve)",
+      "language": "C",
+      "license": "GPL-3.0",
+      "website": "https://www.gnu.org/software/gsl/",
+      "download_url": "https://ftp.gnu.org/gnu/gsl/",
+      "install_cmd": "apt-get install libgsl-dev",
+      "capabilities": ["real", "fp64", "omp"],
+      "adapter_cpp": "adapters/cpp/gsl_adapter.hpp",
+      "notes": "Balanced companion-matrix QR eigensolver for real-coefficient polynomials."
+    },
+    {
+      "id": "mpsolve",
+      "name": "MPSolve 3.2 (libmps Secular GA)",
+      "language": "C",
+      "license": "GPL-3.0",
+      "website": "https://numpi.dm.unipi.it/software/mpsolve",
+      "download_url": "https://github.com/robol/MPSolve/releases",
+      "install_cmd": "apt-get install libmps-dev libgmp-dev",
+      "capabilities": ["real", "complex", "fp64", "multiprecision", "certified"],
+      "adapter_cpp": "adapters/cpp/mpsolve_pb_adapter.hpp",
+      "notes": "Arbitrary-precision multiprecision secular Aberth solver with rigorous root isolation (APPROXIMATE & ISOLATE)."
+    },
+    {
+      "id": "numpy",
+      "name": "NumPy (batched np.linalg.eigvals & np.roots)",
+      "language": "Python / LAPACK",
+      "license": "BSD-3-Clause",
+      "website": "https://numpy.org/",
+      "download_url": "https://pypi.org/project/numpy/",
+      "install_cmd": "pip install numpy",
+      "capabilities": ["real", "complex", "fp64", "batched"],
+      "adapter_python": "adapters/python/numpy_adapters.py:NumpyBatchedEigvalsAdapter",
+      "notes": "Vectorized LAPACK companion-matrix eigenvalues `(N, D, D)` and single-call `np.roots` baseline."
+    },
+    {
+      "id": "polypp",
+      "name": "polypp (C11 Binary SDK & Python Wheel)",
+      "language": "C11 / C++ / Python",
+      "license": "Proprietary (Free Evaluation EULA / Commercial)",
+      "website": "https://github.com/cristianburrini/polypp-community",
+      "download_url": "https://github.com/cristianburrini/polypp-releases/releases",
+      "install_cmd": "pip install polypp",
+      "capabilities": ["real", "complex", "fp64", "fp32", "simd", "omp", "warm_start", "real_only", "interval", "first_root", "certified", "diagnosed"],
+      "adapter_cpp": "adapters/cpp/polypp_sdk_adapter.hpp",
+      "adapter_python": "adapters/python/polypp_py_adapter.py:PolyppBatchAdapter",
+      "notes": "Public binary SDK & PyPI wheel adapter only (zero private internal source). Supports OQS quartics, SIMD Ehrlich-Aberth, warm continuation, and DD-106 certification."
+    },
+    {
+      "id": "scipy",
+      "name": "SciPy (scipy.linalg.eigvals companion)",
+      "language": "Python / LAPACK",
+      "license": "BSD-3-Clause",
+      "website": "https://scipy.org/",
+      "download_url": "https://pypi.org/project/scipy/",
+      "install_cmd": "pip install scipy",
+      "capabilities": ["real", "complex", "fp64"],
+      "adapter_python": "adapters/python/numpy_adapters.py:ScipyCompanionAdapter",
+      "notes": "LAPACK companion-matrix eigensolver via scipy.linalg.eigvals."
+    },
+    {
+      "id": "yuksel",
+      "name": "Cem Yuksel cyPolynomial (cyCodeBase)",
+      "language": "C++",
+      "license": "MIT",
+      "website": "https://www.cemyuksel.com/research/polynomials/",
+      "download_url": "https://github.com/cemyuksel/cyCodeBase",
+      "install_cmd": "curl -fsSL https://raw.githubusercontent.com/cemyuksel/cyCodeBase/master/cyPolynomial.h -O",
+      "capabilities": ["real_only", "interval", "first_root", "fp64", "omp"],
+      "adapter_cpp": "adapters/cpp/yuksel_adapter.hpp",
+      "notes": "Header-only real-roots-only solver using recursive Rolle-theorem derivative bracketing + Newton/bisection (graphics/ray-tracing oriented, D <= 20)."
+    }
+  ]
+}
