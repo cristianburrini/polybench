@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "name": "polybench-public-v2",
+  "name": "polybench-public",
   "datasets": [
     {
       "id": "fp32_tier_a_d04",
@@ -937,7 +937,7 @@
       "id": "quartic_extreme_scales",
       "file": "quartic_extreme_scales.pbench",
       "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v2/quartic_extreme_scales.pbench",
-      "sha256": "7fc5c4143efb0eb4fd0ed628a46f58e52b8361776dcd9eba8be3bb919880085b",
+      "sha256": "eb74b38ba7cacf749c67da19be1599066d282ccb734ecb650c5635aeddb87620",
       "summary": "Extreme-scale B1-B5 quartics (1e+-100..1e+-120, tiny/huge leading coeff) plus the 5 canonical O5/B6/d20=1 near-biquadratic regressions.",
       "math_family": "extreme_scales_and_regressions",
       "failure_modes_targeted": [
@@ -968,8 +968,8 @@
       "oracle_bits": 256,
       "multiplicity_max": 1,
       "condition_number_summary": {
-        "median": 1.1035533905932735,
-        "p95": 1e+30,
+        "median": 1.0,
+        "p95": 4.000000000000001,
         "max": 1e+30
       },
       "recommended_for": [

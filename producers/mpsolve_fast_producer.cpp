@@ -315,10 +315,13 @@ static std::vector<RootOut> solve_squarefree_mps(const std::vector<QVal>& qr,
         if (!std::isfinite(ro.rad)) ro.rad = 0.0;
         if (!is_cpx) {
             double abs_z = std::hypot(ro.re_hi, ro.im_hi);
-            double im_tol = std::max(1e-50, ro.rad * 4.0) * std::max(1.0, abs_z);
+            // ro.rad is already an absolute radius; scale tolerance strictly relative to |z|
+            // so huge complex pairs (1e140+2e140i) and tiny complex pairs (1e-140+2e-140i)
+            // are never misclassified as real roots or stripped of their imaginary parts.
+            double im_tol = std::max(ro.rad * 4.0, 1e-50 * abs_z);
             if (std::fabs(ro.im_hi + ro.im_lo) <= im_tol) {
                 ro.is_real = true;
-                if (std::fabs(ro.im_hi + ro.im_lo) <= 1e-50 * std::max(1.0, abs_z)) {
+                if (std::fabs(ro.im_hi + ro.im_lo) <= 1e-50 * abs_z) {
                     ro.im_hi = 0.0;
                     ro.im_lo = 0.0;
                 }

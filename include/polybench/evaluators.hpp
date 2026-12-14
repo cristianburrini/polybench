@@ -586,8 +586,8 @@ public:
                     if (adj[u].empty()) {
                         ++false_certs;
                         failures.add(ds, i, name(),
-                                     "False certification: isolated disk radius=" + std::to_string(rad) +
-                                     " < min dist=" + std::to_string(best_dist));
+                                     "False certification: isolated disk radius=" + detail::fmt_sci(rad) +
+                                     " < min dist=" + detail::fmt_sci(best_dist));
                     } else if (best_dist > 0.0) {
                         tightness.push_back(rad / best_dist);
                     }
