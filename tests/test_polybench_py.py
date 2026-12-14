@@ -578,7 +578,12 @@ def test_notebook_html_and_plot_diagnostics(tmp_path: Path):
     _make_quad_shard(shard, "nb_q", lanes=3, steps=1, exact_bits=53)
     ds = pb.read_pbench_file(shard)
     runner = pb.Runner(evaluators=[pb.ForwardAccuracyEvaluator(), pb.RealRootEvaluator()])
-    rep = runner.run_solver(NumpyQuadBatchAdapter(), [ds], mode="full")
+    rep = runner.run_solver(NumpyQuadBatchAdapter(), [ds], mode="full", capture_cases=True)
+    assert len(rep.datasets[0].case_results) == 3
+    assert rep.datasets[0].case_results[0].status == "PASS"
+
+    svg = pb.notebook.render_case_diagnostics_svg(rep.datasets[0].case_results[0], solver_name="unit-solver")
+    assert "<svg " in svg and "Real-Axis Profile" in svg
 
     dash_html = pb.notebook.render_troubleshooting_html(
         rep,
@@ -588,6 +593,11 @@ def test_notebook_html_and_plot_diagnostics(tmp_path: Path):
     assert "Unit Test Triage" in dash_html
     assert "HANG / TIMEOUT" in dash_html
     assert "nb_q/case_m0_t0" in dash_html
+    assert "pb-ds-panel" in dash_html
+    assert "pb-case" in dash_html
+    assert "pb-jump-case" in dash_html
+    assert "const double c[3]" in dash_html
+    assert "<svg " in dash_html
 
     info = pb.notebook.inspect_case_summary(
         ds, "case_m0_t0", solver_roots=[1.0, -2.0], solver_nreal=2, solver_name="unit-solver"
@@ -636,7 +646,9 @@ def test_executed_notebooks_valid_and_yuksel_neutral():
         assert has_png, f"Expected embedded matplotlib PNG output in {p.name}"
 
     yk_text = yk_path.read_text(encoding="utf-8")
-    assert "polypp" not in yk_text.lower(), "Yuksel repro notebook must remain 100% solver-neutral"
+    assert "polypp" not in yk_text.lower(), "Yuksel repro notebook must not reference polypp"
+    assert "100% solver-neutral" not in yk_text.lower()
     assert "quartic_toms_table1_26/case_22" in yk_text
+    assert "pb-ds-panel" in yk_text and "pb-case" in yk_text and "<svg " in yk_text
 
 

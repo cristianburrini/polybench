@@ -39,6 +39,28 @@ class TimingStats:
 
 
 @dataclass
+class CaseResult:
+    """Per-polynomial diagnostic record captured when `capture_cases=True` for interactive drilldown."""
+
+    case_id: str
+    local_id: str
+    coeff_hash: str
+    degree: int
+    is_complex: bool
+    coeffs_asc: List[Any]
+    oracle_roots: List[complex]
+    oracle_real_roots: List[float]
+    exact_nreal: int
+    solver_roots: List[complex]
+    solver_nreal: Optional[int] = None
+    fwd_err: Optional[float] = None
+    bwd_err: Optional[float] = None
+    timed_out: bool = False
+    status: str = "PASS"  # "PASS", "HANG", "NREAL_MISMATCH", "ACCURACY_FAIL"
+    reasons: List[str] = field(default_factory=list)
+
+
+@dataclass
 class DatasetMetrics:
     dataset_id: str
     tags: List[str] = field(default_factory=list)
@@ -50,6 +72,7 @@ class DatasetMetrics:
     passed: bool = True
     scalars: Dict[str, float] = field(default_factory=dict)
     timing: TimingStats = field(default_factory=TimingStats)
+    case_results: List[CaseResult] = field(default_factory=list)
 
 
 def _dd_dist(ref_row: np.ndarray, z: complex) -> float:

@@ -24,6 +24,7 @@ from .adapter import (
 )
 from .evaluators import (
     BackwardStabilityEvaluator,
+    CaseResult,
     CertificationSoundnessEvaluator,
     DatasetMetrics,
     DiagnosticsCalibrationEvaluator,
@@ -36,6 +37,9 @@ from .evaluators import (
     RealRootEvaluator,
     TimingStats,
     WarmStartEvaluator,
+    exact_min_bottleneck_match,
+    normwise_bwd_err,
+    poly_bwd_err_max,
 )
 from .format import LoadedDataset, fnv1a_64, write_loaded_dataset
 
@@ -253,6 +257,132 @@ class BenchmarkReport:
         print(self.to_markdown())
 
 
+def _capture_case_results(
+    ds: LoadedDataset,
+    resp: MultiLaneResponse,
+    eval_mode: EvalMode,
+    ds_failures: Sequence[FailureRecord],
+    timeout_set: set[str],
+    *,
+    max_cases: int = 256,
+) -> List[CaseResult]:
+    """Build per-case diagnostic records for interactive notebook drilldown.
+
+    Always retains all failing and hanging cases first, then fills up to `max_cases`
+    in original dataset order.
+    """
+    n = ds.num_polys
+    fail_map: Dict[str, List[str]] = {}
+    for f in ds_failures:
+        fail_map.setdefault(f.case_id, []).append(f"{f.evaluator}: {f.reason}")
+
+    fail_indices: List[int] = []
+    pass_indices: List[int] = []
+    for i in range(n):
+        cid = ds.case_ids[i]
+        nr_i = int(resp.nreal[i]) if resp.nreal is not None else None
+        is_bad = (
+            (cid in timeout_set)
+            or (cid in fail_map)
+            or (nr_i is not None and nr_i != int(ds.records[i].exact_nreal))
+        )
+        if is_bad:
+            fail_indices.append(i)
+        else:
+            pass_indices.append(i)
+
+    if max_cases > 0 and n > max_cases:
+        keep_pass = max(0, max_cases - len(fail_indices))
+        selected = sorted(fail_indices + pass_indices[:keep_pass])
+    else:
+        selected = list(range(n))
+
+    results: List[CaseResult] = []
+    is_complex = bool(ds.header.is_complex_coeffs)
+    for i in selected:
+        cid = ds.case_ids[i]
+        lid = ds.local_ids[i] if i < len(ds.local_ids) else cid
+        rec = ds.records[i]
+        coeffs = np.asarray(ds.coeffs_f64[i])
+        r0, r1 = int(ds.poly_root_index[i]), int(ds.poly_root_index[i + 1])
+        ref_dd = ds.oracle_roots_dd[r0:r1]
+        ora_roots = [complex(float(row[0] + row[1]), float(row[2] + row[3])) for row in ref_dd]
+        ora_real = sorted(z.real for z in ora_roots if abs(z.imag) <= 1e-12 * max(1.0, abs(z)))
+        exact_nr = int(rec.exact_nreal)
+
+        z_sol = np.asarray(resp.roots[i], dtype=np.complex128)
+        sol_roots = [complex(z) for z in z_sol]
+        sol_nr = int(resp.nreal[i]) if resp.nreal is not None else None
+        timed_out = (cid in timeout_set) or (sol_nr is not None and sol_nr < 0)
+        reasons = list(fail_map.get(cid, []))
+
+        fwd_err: Optional[float] = None
+        bwd_err: Optional[float] = None
+        if not timed_out:
+            if eval_mode == EvalMode.REAL_ONLY:
+                nr_clamped = max(0, min(len(z_sol), sol_nr if sol_nr is not None else len(z_sol)))
+                got_r = sorted(
+                    float(z.real)
+                    for z in z_sol[:nr_clamped]
+                    if np.isfinite(z) and abs(z.imag) <= 1e-10 * max(1.0, abs(z))
+                )
+                if got_r:
+                    bwd_err = float(max(normwise_bwd_err(coeffs, complex(xr, 0.0)) for xr in got_r))
+                elif exact_nr == 0:
+                    bwd_err = 0.0
+                if len(got_r) == len(ora_real):
+                    if got_r:
+                        fwd_err = float(
+                            max(abs(a - b) / max(1.0, abs(b)) for a, b in zip(got_r, ora_real))
+                        )
+                    else:
+                        fwd_err = 0.0
+            else:
+                if len(z_sol) == len(ora_roots) and np.all(np.isfinite(z_sol)):
+                    fwd_v, _ = exact_min_bottleneck_match(z_sol, ref_dd, pure_relative=False)
+                    bwd_v = poly_bwd_err_max(coeffs, z_sol)
+                    fwd_err = float(fwd_v)
+                    bwd_err = float(bwd_v)
+                else:
+                    fwd_err = float("inf")
+                    bwd_err = float("inf")
+
+        if timed_out:
+            status = "HANG"
+            if not reasons:
+                reasons = ["Exceeded per-case timeout (killed cleanly by harness)"]
+        elif (sol_nr is not None and sol_nr != exact_nr) or any("nreal" in r for r in reasons):
+            status = "NREAL_MISMATCH"
+            if not reasons:
+                reasons = [f"nreal mismatch: got {sol_nr}, expected {exact_nr}"]
+        elif reasons or (fwd_err is not None and not math.isfinite(fwd_err)):
+            status = "ACCURACY_FAIL"
+        else:
+            status = "PASS"
+
+        results.append(
+            CaseResult(
+                case_id=cid,
+                local_id=lid,
+                coeff_hash=f"{rec.coeff_hash:016x}",
+                degree=int(rec.degree),
+                is_complex=is_complex,
+                coeffs_asc=coeffs.tolist(),
+                oracle_roots=ora_roots,
+                oracle_real_roots=ora_real,
+                exact_nreal=exact_nr,
+                solver_roots=sol_roots,
+                solver_nreal=sol_nr,
+                fwd_err=fwd_err,
+                bwd_err=bwd_err,
+                timed_out=timed_out,
+                status=status,
+                reasons=reasons,
+            )
+        )
+    return results
+
+
 class Runner:
     def __init__(self, evaluators: Optional[Sequence[IEvaluator]] = None) -> None:
         if evaluators is None:
@@ -288,6 +418,8 @@ class Runner:
         min_bench_ms: float = 0.0,
         repro_dir: Optional[Union[str, Path]] = None,
         gate: Optional[GatePolicy] = None,
+        capture_cases: bool = False,
+        capture_max_cases: int = 256,
     ) -> SolverReport:
         meta = adapter.metadata()
         gate_pol = gate or GatePolicy()
@@ -434,6 +566,17 @@ class Runner:
                     rpath = rdir / f"repro_{safe}.pbench"
                     write_loaded_dataset(rpath, ds.subset_lanes([f.lane]))
                     f.repro_path = str(rpath)
+
+            if capture_cases:
+                tset = set(getattr(adapter, "timeout_cases", ()) or ())
+                dm.case_results = _capture_case_results(
+                    ds,
+                    resp,
+                    eval_mode,
+                    failures[fails_before:],
+                    tset,
+                    max_cases=capture_max_cases,
+                )
 
             ds_metrics.append(dm)
 

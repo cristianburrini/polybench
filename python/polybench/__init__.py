@@ -24,6 +24,7 @@ from .adapter import (
 )
 from .evaluators import (
     BackwardStabilityEvaluator,
+    CaseResult,
     CertificationSoundnessEvaluator,
     DatasetMetrics,
     DiagnosticsCalibrationEvaluator,
@@ -61,7 +62,7 @@ from .adapters_generic import (
 from .manifest import DatasetStore, ManifestEntry, build_manifest_from_dir
 from .runner import BenchmarkReport, GatePolicy, Runner, SolverReport, SplitMix64
 
-__version__ = "1.4.1"
+__version__ = "1.5.0"
 
 __all__ = [
     "__version__",
@@ -104,6 +105,7 @@ __all__ = [
     "DiagnosticsCalibrationEvaluator",
     "WarmStartEvaluator",
     "PerformanceEvaluator",
+    "CaseResult",
     "DatasetMetrics",
     "FailureRecord",
     "TimingStats",

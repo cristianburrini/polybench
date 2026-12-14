@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "polybench"
-version = "1.4.1"
+version = "1.5.0"
 description = "Modular, solver-neutral polynomial root-finding evaluation and benchmarking framework"
 readme = "README.md"
 license = {text = "MIT"}

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Symmetric, solver-neutral registry of univariate polynomial root-finders supported by polybench. Listed alphabetically; community PRs welcome under identical accuracy and timing rules.",
+  "description": "Alphabetical registry of univariate polynomial root-finders with polybench adapters. Community PRs adding or updating adapters are welcome.",
   "solvers": [
     {
       "id": "eigen3",
