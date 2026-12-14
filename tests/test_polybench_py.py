@@ -752,3 +752,28 @@ def test_multi_issue_bundle_codec_runner_html_and_cli(tmp_path: Path, capsys):
     assert md_out.is_file() and "## Reported Issues" in md_out.read_text(encoding="utf-8")
 
 
+def test_colab_bootstrap_updates_existing_clone_and_reloads():
+    """Regression test: if a Colab VM already cloned an older polybench into /content/polybench,
+    re-running a newer notebook must update the clone and purge stale sys.modules entries."""
+    repo_root = Path(__file__).resolve().parent.parent
+    for rel in (
+        "notebooks/issue_report.ipynb",
+        "notebooks/01_api_and_case_analysis.ipynb",
+        "notebooks/polybench_workbench.ipynb",
+    ):
+        nb = json.loads((repo_root / rel).read_text(encoding="utf-8"))
+        code_src = "\n".join(
+            "".join(c.get("source", []))
+            for c in nb["cells"]
+            if c.get("cell_type") == "code"
+        )
+        assert "/content/polybench" in code_src, f"Missing Colab clone bootstrap in {rel}"
+        assert "fetch" in code_src and "origin/master" in code_src, (
+            f"{rel} skips updating existing /content/polybench clone, causing stale AttributeError in reused Colab VMs"
+        )
+        assert "sys.modules" in code_src, (
+            f"{rel} must purge cached polybench modules from sys.modules after updating /content/polybench"
+        )
+
+
+

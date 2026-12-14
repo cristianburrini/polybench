@@ -23,6 +23,42 @@ def _make_nb(cells):
     return nb
 
 
+def _colab_bootstrap_code(*, need_matplotlib: bool = False, load_store: bool = False) -> str:
+    pkgs = "'numpy', 'matplotlib'" if need_matplotlib else "'numpy'"
+    tail = (
+        "import polybench as pb\n"
+        "CACHE_DIR = REPO_ROOT / 'datasets_out' if (REPO_ROOT / 'datasets_out').is_dir() else Path('/tmp/polybench_cache')\n"
+        "store = pb.DatasetStore.from_manifests([REPO_ROOT / 'manifests' / 'public_manifest.json'], cache_dir=CACHE_DIR)\n"
+        "print(f'polybench {pb.__version__} ready from {REPO_ROOT}')"
+        if load_store
+        else "import numpy as np\nimport polybench as pb\nprint(f'polybench {pb.__version__} ready from {REPO_ROOT}')"
+    )
+    return (
+        "# Bootstrap polybench (works locally and in Google Colab; auto-updates existing /content/polybench clones)\n"
+        "import os, sys, subprocess\n"
+        "from pathlib import Path\n\n"
+        "REPO_ROOT = None\n"
+        "for cand in [Path.cwd(), Path.cwd().parent, Path.cwd().parent.parent]:\n"
+        "    if (cand / 'python' / 'polybench').is_dir():\n"
+        "        REPO_ROOT = cand\n"
+        "        break\n"
+        "if REPO_ROOT is None:\n"
+        "    REPO_ROOT = Path('/content/polybench')\n"
+        "    if not REPO_ROOT.is_dir():\n"
+        "        subprocess.check_call(['git', 'clone', '--depth', '1', 'https://github.com/cristianburrini/polybench.git', str(REPO_ROOT)])\n"
+        "    else:\n"
+        "        subprocess.check_call(['git', '-C', str(REPO_ROOT), 'fetch', '--depth', '1', 'origin', 'master'])\n"
+        "        subprocess.check_call(['git', '-C', str(REPO_ROOT), 'reset', '--hard', 'origin/master'])\n"
+        f"    subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', {pkgs}])\n"
+        "    for _m in [k for k in list(sys.modules) if k == 'polybench' or k.startswith('polybench.')]:\n"
+        "        del sys.modules[_m]\n\n"
+        "for p in [str(REPO_ROOT / 'python'), str(REPO_ROOT)]:\n"
+        "    if p not in sys.path:\n"
+        "        sys.path.insert(0, p)\n\n"
+        f"{tail}"
+    )
+
+
 def build_issue_report_notebook() -> Path:
     colab_url = (
         "https://colab.research.google.com/github/cristianburrini/polybench/"
@@ -40,28 +76,7 @@ def build_issue_report_notebook() -> Path:
             "3. *(Optional)* Enter a fix branch or commit SHA in the override box to verify whether issues flip from **`REPRODUCED`** to **`FIXED`**.\n"
             "4. Click **Run Issue Report ▶** — and use the **Export: Markdown / HTML / PDF** buttons to save an offline copy."
         ),
-        nbf.v4.new_code_cell(
-            "# Bootstrap polybench (works both locally and in Google Colab)\n"
-            "import os, sys, subprocess\n"
-            "from pathlib import Path\n\n"
-            "REPO_ROOT = None\n"
-            "for cand in [Path.cwd(), Path.cwd().parent, Path.cwd().parent.parent]:\n"
-            "    if (cand / 'python' / 'polybench').is_dir():\n"
-            "        REPO_ROOT = cand\n"
-            "        break\n"
-            "if REPO_ROOT is None:\n"
-            "    REPO_ROOT = Path('/content/polybench')\n"
-            "    if not REPO_ROOT.is_dir():\n"
-            "        subprocess.check_call(['git', 'clone', '--depth', '1', 'https://github.com/cristianburrini/polybench.git', str(REPO_ROOT)])\n"
-            "    subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'numpy'])\n\n"
-            "for p in [str(REPO_ROOT / 'python'), str(REPO_ROOT)]:\n"
-            "    if p not in sys.path:\n"
-            "        sys.path.insert(0, p)\n\n"
-            "import polybench as pb\n"
-            "CACHE_DIR = REPO_ROOT / 'datasets_out' if (REPO_ROOT / 'datasets_out').is_dir() else Path('/tmp/polybench_cache')\n"
-            "store = pb.DatasetStore.from_manifests([REPO_ROOT / 'manifests' / 'public_manifest.json'], cache_dir=CACHE_DIR)\n"
-            "print(f'polybench {pb.__version__} ready from {REPO_ROOT}')"
-        ),
+        nbf.v4.new_code_cell(_colab_bootstrap_code(need_matplotlib=False, load_store=True)),
         nbf.v4.new_code_cell(
             "# Optional: assign a custom polybench.SolverAdapter instance here to override the bundle's solver spec\n"
             "CUSTOM_ADAPTER = None\n\n"
@@ -155,27 +170,7 @@ def build_api_demo_notebook() -> Path:
             "[`docs/datasets.md`](https://github.com/cristianburrini/polybench/blob/master/docs/datasets.md) · "
             "[`docs/api_python.md`](https://github.com/cristianburrini/polybench/blob/master/docs/api_python.md)"
         ),
-        nbf.v4.new_code_cell(
-            "# Bootstrap polybench\n"
-            "import sys, subprocess\n"
-            "from pathlib import Path\n\n"
-            "REPO_ROOT = None\n"
-            "for cand in [Path.cwd(), Path.cwd().parent, Path.cwd().parent.parent]:\n"
-            "    if (cand / 'python' / 'polybench').is_dir():\n"
-            "        REPO_ROOT = cand\n"
-            "        break\n"
-            "if REPO_ROOT is None:\n"
-            "    REPO_ROOT = Path('/content/polybench')\n"
-            "    if not REPO_ROOT.is_dir():\n"
-            "        subprocess.check_call(['git', 'clone', '--depth', '1', 'https://github.com/cristianburrini/polybench.git', str(REPO_ROOT)])\n"
-            "    subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'numpy', 'matplotlib'])\n\n"
-            "for p in [str(REPO_ROOT / 'python'), str(REPO_ROOT)]:\n"
-            "    if p not in sys.path:\n"
-            "        sys.path.insert(0, p)\n\n"
-            "import numpy as np\n"
-            "import polybench as pb\n"
-            "print(f'polybench {pb.__version__} ready')"
-        ),
+        nbf.v4.new_code_cell(_colab_bootstrap_code(need_matplotlib=True, load_store=False)),
         nbf.v4.new_markdown_cell(
             "## 1. Query the Dataset Catalog (Metadata-Only)\n\n"
             "`store.query(...)` filters across all 51 shards using manifest metadata without downloading binaries."
@@ -269,27 +264,7 @@ def build_workbench_notebook() -> Path:
             "2. Wrap any solver via Python (`CallableAdapter`), CLI (`SubprocessCliAdapter`), or C++ (`build_cpp_cli_adapter`) with per-case hang/timeout isolation.\n"
             "3. Drill down interactively from **Dataset → Test Cases → Case Inspector** (ascending coefficients, expected 256-bit oracle vs solver roots, copyable C++ repro, and complex-plane / $P(x)$ plots)."
         ),
-        nbf.v4.new_code_cell(
-            "# Environment bootstrap (works both locally inside polybench repo and in Google Colab)\n"
-            "import os, sys, subprocess\n"
-            "from pathlib import Path\n\n"
-            "REPO_ROOT = None\n"
-            "for cand in [Path.cwd(), Path.cwd().parent, Path.cwd().parent.parent]:\n"
-            "    if (cand / 'python' / 'polybench').is_dir():\n"
-            "        REPO_ROOT = cand\n"
-            "        break\n"
-            "if REPO_ROOT is None:\n"
-            "    REPO_ROOT = Path('/content/polybench')\n"
-            "    if not REPO_ROOT.is_dir():\n"
-            "        subprocess.check_call(['git', 'clone', '--depth', '1', 'https://github.com/cristianburrini/polybench.git', str(REPO_ROOT)])\n"
-            "    subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'numpy', 'matplotlib'])\n\n"
-            "for p in [str(REPO_ROOT / 'python'), str(REPO_ROOT)]:\n"
-            "    if p not in sys.path:\n"
-            "        sys.path.insert(0, p)\n\n"
-            "import numpy as np\n"
-            "import polybench as pb\n"
-            "print(f'polybench {pb.__version__} ready from {REPO_ROOT}')"
-        ),
+        nbf.v4.new_code_cell(_colab_bootstrap_code(need_matplotlib=True, load_store=False)),
         nbf.v4.new_markdown_cell(
             "## 1. Solver Registry\n\n"
             "Registered solvers listed alphabetically from `adapters/registry.json`. "
