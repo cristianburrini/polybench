@@ -544,6 +544,7 @@ private:
     std::vector<int> nreal_;
 };
 
+#if !defined(POLYPP_SDK_NO_INTERVAL_API)
 template <typename T>
 class PolyppSdkIntervalAdapter : public polybench::ISolverAdapter {
 public:
@@ -714,5 +715,6 @@ private:
     bool is_unit_ = true;
     std::vector<T> first_root_, tmin_, tmax_;
 };
+#endif // !POLYPP_SDK_NO_INTERVAL_API
 
 } // namespace polypp_market
