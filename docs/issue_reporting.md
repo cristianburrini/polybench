@@ -56,9 +56,9 @@ Because Google Colab runs output cells inside cross-origin iframes (blocking acc
 
 | Method | Best For | How the Recipient Uses It |
 | :--- | :--- | :--- |
-| **1. Paste `REPORT_INPUT`** | Email, chat, GitHub issue | Paste raw JSON or a compact 1-line `pbissue1:...` token into `REPORT_INPUT` and click **Run All** |
-| **2. Upload `.json` file** | Email attachment | Leave `REPORT_INPUT` blank and click **Run All** — Colab prompts with a native file-upload button |
-| **3. Private / signed `REPORT_URL`** | Cloud storage (S3/GCS/Drive) | Paste a pre-signed HTTPS URL into `REPORT_INPUT` and click **Run All** |
+| **1. Drag & drop / file picker** | Email attachment (`.json` / `.txt`) | Click **Runtime → Run all**, then drag-and-drop the attached file onto the dropzone (or click **Choose File from Computer**) and click **Run Issue Report ▶** |
+| **2. Paste in multi-line text area** | Email, chat, GitHub issue | Paste a compact `pbissue1:...` token, raw JSON bundle, or HTTPS URL into the text area and click **Run Issue Report ▶** |
+| **3. Offline Markdown / HTML / PDF export** | Recipients who prefer not to execute code | Click **Export: Markdown / HTML / PDF** in the dashboard (or pass `--html-out` / `--md-out` to `polybench issue run`) and send the read-only artifact directly |
 
 ---
 

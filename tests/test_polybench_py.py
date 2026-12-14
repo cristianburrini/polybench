@@ -591,13 +591,26 @@ def test_notebook_html_and_plot_diagnostics(tmp_path: Path):
         timeout_cases={"numpy-quad-batch": ["nb_q/case_m0_t0"]},
     )
     assert "Unit Test Triage" in dash_html
-    assert "HANG / TIMEOUT" in dash_html
+    assert "Timeout / Hang" in dash_html
     assert "nb_q/case_m0_t0" in dash_html
     assert "pb-ds-panel" in dash_html
     assert "pb-case" in dash_html
     assert "pb-jump-case" in dash_html
+    assert "pb-tab-card" in dash_html
+    assert "Algebraic Form" in dash_html
+    assert "Python / Notebook" in dash_html
+    assert "C++ Code" in dash_html
     assert "const double c[3]" in dash_html
+    assert "Worst Backward Error" in dash_html and "Worst Root Error" in dash_html
+    assert "Markdown (.md)" in dash_html and "HTML (.html)" in dash_html and "PDF (Print)" in dash_html
+    assert dash_html.index("pb-tab-card") < dash_html.index("Expected 256-bit Reference Roots vs. Solver Output")
     assert "<svg " in dash_html
+
+    # Algebraic explicit monomial formatting
+    alg = pb.notebook.format_polynomial_algebraic([0.0, 0.0, -1.0, 0.0, 1.0])
+    assert alg == "P(x) = 1*x^4 + 0*x^3 - 1*x^2 + 0*x + 0"
+    ldr_html = pb.notebook.render_issue_loader_html(has_colab_backend=True)
+    assert "pb-dropzone" in ldr_html and "<textarea" in ldr_html and "type='file'" in ldr_html
 
     info = pb.notebook.inspect_case_summary(
         ds, "case_m0_t0", solver_roots=[1.0, -2.0], solver_nreal=2, solver_name="unit-solver"
@@ -630,16 +643,16 @@ def test_executed_notebooks_and_docs_valid():
         assert dp.is_file() and dp.stat().st_size > 500, f"Missing or empty doc: {dp}"
 
     nb_specs = [
-        (repo_root / "notebooks" / "issue_report.ipynb", ["pb-issue-panel", "pb-ds-panel", "pb-case", "<svg "]),
-        (repo_root / "notebooks" / "01_api_and_case_analysis.ipynb", ["pb-ds-panel", "pb-case", "<svg "]),
-        (repo_root / "notebooks" / "polybench_workbench.ipynb", ["pb-ds-panel", "pb-case", "<svg "]),
+        (repo_root / "notebooks" / "issue_report.ipynb", ["pb-dropzone", "<textarea", "pb-issue-panel", "pb-ds-panel", "pb-case", "pb-tab-card", "pb-export-bar", "<svg "]),
+        (repo_root / "notebooks" / "01_api_and_case_analysis.ipynb", ["pb-ds-panel", "pb-case", "pb-tab-card", "pb-export-bar", "<svg "]),
+        (repo_root / "notebooks" / "polybench_workbench.ipynb", ["pb-ds-panel", "pb-case", "pb-tab-card", "pb-export-bar", "<svg "]),
     ]
     for p, expected_markers in nb_specs:
         assert p.is_file(), f"Missing notebook {p}"
         nb = json.loads(p.read_text(encoding="utf-8"))
         assert nb["nbformat"] == 4
         code_cells = [c for c in nb["cells"] if c.get("cell_type") == "code"]
-        assert len(code_cells) >= 3
+        assert len(code_cells) >= 2
         html_joined = []
         for cell in code_cells:
             for out in cell.get("outputs", []):
@@ -729,8 +742,13 @@ def test_multi_issue_bundle_codec_runner_html_and_cli(tmp_path: Path, capsys):
     assert enc_out.startswith("pbissue1:")
     assert cli_main(["issue", "decode", enc_out]) == 0
     html_out = tmp_path / "out_report.html"
+    md_out = tmp_path / "out_report.md"
     # numpy_roots passes both issues cleanly -> exit code 0 (all fixed)
-    assert cli_main(["issue", "run", str(bpath), "--manifest", str(mpath), "--html-out", str(html_out)]) == 0
+    assert cli_main([
+        "issue", "run", str(bpath), "--manifest", str(mpath),
+        "--html-out", str(html_out), "--md-out", str(md_out),
+    ]) == 0
     assert html_out.is_file() and "Synthetic Multi-Issue Verification" in html_out.read_text(encoding="utf-8")
+    assert md_out.is_file() and "## Reported Issues" in md_out.read_text(encoding="utf-8")
 
 

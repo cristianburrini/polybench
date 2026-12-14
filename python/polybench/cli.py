@@ -21,7 +21,7 @@ from .dashboard import (
 from .format import read_pbench_file
 from .issue_report import decode_issue_token, load_issue_bundle, run_issue_bundle
 from .manifest import DatasetStore, build_manifest_from_dir
-from .notebook import render_issue_report_html
+from .notebook import export_issue_report_markdown, export_standalone_html, render_issue_report_html
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -123,6 +123,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ir.add_argument("--cache-dir", default=None)
     p_ir.add_argument("--solver-ref", default=None, help="Override solver ref/commit to verify a fix")
     p_ir.add_argument("--html-out", default=None, help="Optional output path for standalone interactive HTML report")
+    p_ir.add_argument("--md-out", default=None, help="Optional output path for Markdown report")
 
     args = parser.parse_args(argv)
 
@@ -257,15 +258,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             if args.html_out:
                 out_p = Path(args.html_out)
                 out_p.parent.mkdir(parents=True, exist_ok=True)
-                body = render_issue_report_html(res)
-                doc = (
-                    "<!doctype html><html><head><meta charset='utf-8'>"
-                    f"<title>{b.report_title}</title></head>"
-                    "<body style='max-width:1180px;margin:24px auto;padding:0 16px;background:#f8fafc;'>"
-                    f"{body}</body></html>\n"
-                )
+                doc = export_standalone_html(render_issue_report_html(res), title=b.report_title)
                 out_p.write_text(doc, encoding="utf-8")
                 print(f"Wrote interactive HTML report -> {out_p}")
+            if args.md_out:
+                md_p = Path(args.md_out)
+                md_p.parent.mkdir(parents=True, exist_ok=True)
+                md_p.write_text(export_issue_report_markdown(res), encoding="utf-8")
+                print(f"Wrote Markdown report -> {md_p}")
             return 0 if res.reproduced_count == 0 else 1
 
     return 1
