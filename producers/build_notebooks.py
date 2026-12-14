@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Generate the collaborative Jupyter/Colab troubleshooting notebooks in polybench/notebooks/."""
+"""Generate the interactive Jupyter/Colab notebooks in polybench/notebooks/."""
 
 from __future__ import annotations
 
@@ -23,6 +23,259 @@ def _make_nb(cells):
     return nb
 
 
+def build_issue_report_notebook() -> Path:
+    colab_url = (
+        "https://colab.research.google.com/github/cristianburrini/polybench/"
+        "blob/master/notebooks/issue_report.ipynb"
+    )
+    cells = [
+        nbf.v4.new_markdown_cell(
+            f"# `polybench` Multi-Issue Solver Report Runner\n\n"
+            f"[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]({colab_url})\n\n"
+            "Generic, reusable notebook for reproducing and verifying one or more polynomial solver issues "
+            "delivered off-band via a JSON bundle or compact `pbissue1:...` token.\n\n"
+            "### How to Use\n"
+            "1. **Paste** the JSON bundle or `pbissue1:...` token (or a file path / HTTPS URL) into `REPORT_INPUT` below — "
+            "or leave `REPORT_INPUT` empty and set `UPLOAD_JSON_IN_COLAB = True` to upload an attached `.json` file.\n"
+            "2. *(Optional)* Set `SOLVER_REF_OVERRIDE` to a fix branch or commit SHA to verify whether each issue flips from **`REPRODUCED`** to **`FIXED`**.\n"
+            "3. Click **Runtime → Run all**.\n\n"
+            "*(If both `REPORT_INPUT` and `UPLOAD_JSON_IN_COLAB` are left empty, a built-in textbook Ferrari quartic demo bundle runs automatically to illustrate the 3-level drilldown.)*"
+        ),
+        nbf.v4.new_code_cell(
+            "#@title Load Issue Report Bundle\n"
+            "REPORT_INPUT = \"\"  #@param {type:\"string\"}\n"
+            "SOLVER_REF_OVERRIDE = \"\"  #@param {type:\"string\"}\n"
+            "UPLOAD_JSON_IN_COLAB = False  #@param {type:\"boolean\"}\n\n"
+            "# Optional: assign a custom polybench.SolverAdapter instance here to override the bundle's solver spec\n"
+            "CUSTOM_ADAPTER = None\n"
+        ),
+        nbf.v4.new_code_cell(
+            "# Bootstrap polybench (works both locally and in Google Colab)\n"
+            "import json, os, sys, subprocess\n"
+            "from pathlib import Path\n\n"
+            "REPO_ROOT = None\n"
+            "for cand in [Path.cwd(), Path.cwd().parent, Path.cwd().parent.parent]:\n"
+            "    if (cand / 'python' / 'polybench').is_dir():\n"
+            "        REPO_ROOT = cand\n"
+            "        break\n"
+            "if REPO_ROOT is None:\n"
+            "    REPO_ROOT = Path('/content/polybench')\n"
+            "    if not REPO_ROOT.is_dir():\n"
+            "        subprocess.check_call(['git', 'clone', '--depth', '1', 'https://github.com/cristianburrini/polybench.git', str(REPO_ROOT)])\n"
+            "    subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'numpy'])\n\n"
+            "for p in [str(REPO_ROOT / 'python'), str(REPO_ROOT)]:\n"
+            "    if p not in sys.path:\n"
+            "        sys.path.insert(0, p)\n\n"
+            "import polybench as pb\n"
+            "print(f'polybench {pb.__version__} ready from {REPO_ROOT}')"
+        ),
+        nbf.v4.new_code_cell(
+            "# Resolve input bundle (paste / token / URL / Colab file upload / built-in demo)\n"
+            "bundle_source = REPORT_INPUT.strip()\n"
+            "if not bundle_source and UPLOAD_JSON_IN_COLAB:\n"
+            "    try:\n"
+            "        from google.colab import files  # type: ignore\n"
+            "        uploaded = files.upload()\n"
+            "        if uploaded:\n"
+            "            fname = next(iter(uploaded.keys()))\n"
+            "            bundle_source = uploaded[fname].decode('utf-8')\n"
+            "            print(f'Loaded uploaded bundle: {fname}')\n"
+            "    except ImportError:\n"
+            "        print('google.colab.files not available outside Colab; set REPORT_INPUT to a local .json path.')\n\n"
+            "if bundle_source:\n"
+            "    bundle = pb.load_issue_bundle(bundle_source)\n"
+            "else:\n"
+            "    # Built-in textbook demo bundle illustrating the 3-level Issue -> Dataset -> Case drilldown\n"
+            "    bundle = pb.IssueBundle.from_dict({\n"
+            "        'schema_version': 1,\n"
+            "        'report_title': 'Demo Multi-Issue Report (Textbook Closed-Form Ferrari Quartic)',\n"
+            "        'recipient': 'Demo User (paste your own REPORT_INPUT above to run a custom report)',\n"
+            "        'intro_markdown': (\n"
+            "            'This built-in example demonstrates how multiple related issues are grouped in one report. '\n"
+            "            'Click any row in the **Reported Issues** table to open its dataset dashboard, then click any '\n"
+            "            '`case_id` to inspect exact ascending coefficients, expected 256-bit oracle roots, and inline SVG plots.'\n"
+            "        ),\n"
+            "        'solver': {'id': 'ferrari', 'eval_mode': 'standard'},\n"
+            "        'issues': [\n"
+            "            {\n"
+            "                'id': 'DEMO-001',\n"
+            "                'title': 'Overflow / NaN roots on extreme-scale quartic coefficients',\n"
+            "                'priority': 'P0-Critical',\n"
+            "                'category': 'OVERFLOW / NAN',\n"
+            "                'description': 'Unscaled depressed-quartic terms overflow IEEE-754 float64 on wide-scale inputs.',\n"
+            "                'datasets': ['quartic_toms_table1_26'],\n"
+            "                'case_ids': ['case_22', 'case_24'],\n"
+            "                'gate': {'max_bwd_err': 1e-10, 'max_non_finite': 0.0},\n"
+            "                'analysis_markdown': (\n"
+            "                    'Computing `a^3` and `a^2` directly on unnormalized coefficients with `|c_k / c_4| > 1e150` '\n"
+            "                    'overflows float64 before the resolvent cubic is formed. Prescaling `x = s * y` avoids overflow.'\n"
+            "                ),\n"
+            "            },\n"
+            "            {\n"
+            "                'id': 'DEMO-002',\n"
+            "                'title': 'Catastrophic cancellation on near-biquadratic quartics',\n"
+            "                'priority': 'P1-High',\n"
+            "                'category': 'ACCURACY',\n"
+            "                'description': 'Closed-form Ferrari loses precision when cubic and linear coefficients are tiny.',\n"
+            "                'datasets': ['quartic_toms_table1_26'],\n"
+            "                'case_ids': ['case_19', 'case_14'],\n"
+            "                'gate': {'max_bwd_err': 1e-10, 'max_fwd_err': 1e-6, 'max_non_finite': 0.0},\n"
+            "                'analysis_markdown': (\n"
+            "                    'Textbook Ferrari suffers subtraction cancellation in the resolvent cubic when roots are '\n"
+            "                    'tightly clustered or nearly biquadratic. Iterative polishing (Newton/Laguerre) or '\n"
+            "                    'Strobach/OQS factorization restores backward stability.'\n"
+            "                ),\n"
+            "            },\n"
+            "        ],\n"
+            "        'footer_markdown': (\n"
+            "            'To share your own off-band issue bundle without committing solver-specific files to `polybench`, '\n"
+            "            'see [docs/issue_reporting.md](https://github.com/cristianburrini/polybench/blob/master/docs/issue_reporting.md).'\n"
+            "        ),\n"
+            "    })\n\n"
+            "CACHE_DIR = REPO_ROOT / 'datasets_out' if (REPO_ROOT / 'datasets_out').is_dir() else Path('/tmp/polybench_cache')\n"
+            "store = pb.DatasetStore.from_manifests([REPO_ROOT / 'manifests' / 'public_manifest.json'], cache_dir=CACHE_DIR)\n"
+            "run_res = pb.run_issue_bundle(\n"
+            "    bundle,\n"
+            "    store,\n"
+            "    adapter=CUSTOM_ADAPTER,\n"
+            "    solver_ref_override=SOLVER_REF_OVERRIDE.strip() or None,\n"
+            "    repo_root=REPO_ROOT,\n"
+            ")\n"
+            "pb.notebook.show_issue_report(run_res)\n"
+        ),
+        nbf.v4.new_markdown_cell(
+            "---\n\n"
+            "### Further Analysis & Documentation\n\n"
+            "- **[Documentation Hub](https://github.com/cristianburrini/polybench/blob/master/docs/README.md)** — architecture, installation, and guides\n"
+            "- **[Dataset Catalog (51 shards)](https://github.com/cristianburrini/polybench/blob/master/docs/datasets.md)** — ACM TOMS 1010, extreme scales, clusters, graphics/ray-tracing, warm-start, multiprecision\n"
+            "- **[Python API & CLI Reference](https://github.com/cristianburrini/polybench/blob/master/docs/api_python.md)** · **[C++17 API Reference](https://github.com/cristianburrini/polybench/blob/master/docs/api_cpp.md)**\n"
+            "- **[API & Custom Case Analysis Demo (Colab)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/01_api_and_case_analysis.ipynb)** — run solvers on individual cases, subsets, or custom datasets and build custom analyses\n"
+            "- **[Off-Band Issue Reporting Guide](https://github.com/cristianburrini/polybench/blob/master/docs/issue_reporting.md)** — schema, `polybench issue encode/run` CLI, and file-upload / URL options"
+        ),
+    ]
+    out = NB_DIR / "issue_report.ipynb"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    nbf.write(_make_nb(cells), out)
+    return out
+
+
+def build_api_demo_notebook() -> Path:
+    colab_url = (
+        "https://colab.research.google.com/github/cristianburrini/polybench/"
+        "blob/master/notebooks/01_api_and_case_analysis.ipynb"
+    )
+    cells = [
+        nbf.v4.new_markdown_cell(
+            f"# `polybench` Python API & Custom Case Analysis Demo\n\n"
+            f"[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]({colab_url})\n\n"
+            "Hands-on walkthrough of the [`polybench`](https://github.com/cristianburrini/polybench) Python API:\n"
+            "1. Query the 51-shard catalog without downloading binary files.\n"
+            "2. Run a solver on a **single polynomial case** and inspect coefficients, 256-bit oracle roots, and residuals.\n"
+            "3. Run and compare multiple solvers on a **dataset subset or full shard** using `CallableAdapter` and `Runner`.\n"
+            "4. Wrap a **CLI / subprocess solver** with per-case timeout isolation.\n"
+            "5. Render custom high-DPI matplotlib diagnostics with `pb.notebook.plot_case_diagnostics`.\n\n"
+            "Full documentation: [`docs/README.md`](https://github.com/cristianburrini/polybench/blob/master/docs/README.md) · "
+            "[`docs/datasets.md`](https://github.com/cristianburrini/polybench/blob/master/docs/datasets.md) · "
+            "[`docs/api_python.md`](https://github.com/cristianburrini/polybench/blob/master/docs/api_python.md)"
+        ),
+        nbf.v4.new_code_cell(
+            "# Bootstrap polybench\n"
+            "import sys, subprocess\n"
+            "from pathlib import Path\n\n"
+            "REPO_ROOT = None\n"
+            "for cand in [Path.cwd(), Path.cwd().parent, Path.cwd().parent.parent]:\n"
+            "    if (cand / 'python' / 'polybench').is_dir():\n"
+            "        REPO_ROOT = cand\n"
+            "        break\n"
+            "if REPO_ROOT is None:\n"
+            "    REPO_ROOT = Path('/content/polybench')\n"
+            "    if not REPO_ROOT.is_dir():\n"
+            "        subprocess.check_call(['git', 'clone', '--depth', '1', 'https://github.com/cristianburrini/polybench.git', str(REPO_ROOT)])\n"
+            "    subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'numpy', 'matplotlib'])\n\n"
+            "for p in [str(REPO_ROOT / 'python'), str(REPO_ROOT)]:\n"
+            "    if p not in sys.path:\n"
+            "        sys.path.insert(0, p)\n\n"
+            "import numpy as np\n"
+            "import polybench as pb\n"
+            "print(f'polybench {pb.__version__} ready')"
+        ),
+        nbf.v4.new_markdown_cell(
+            "## 1. Query the Dataset Catalog (Metadata-Only)\n\n"
+            "`store.query(...)` filters across all 51 shards using manifest metadata without downloading binaries."
+        ),
+        nbf.v4.new_code_cell(
+            "CACHE_DIR = REPO_ROOT / 'datasets_out' if (REPO_ROOT / 'datasets_out').is_dir() else Path('/tmp/polybench_cache')\n"
+            "store = pb.DatasetStore.from_manifests([REPO_ROOT / 'manifests' / 'public_manifest.json'], cache_dir=CACHE_DIR)\n\n"
+            "quartic_entries = store.query(tags=['quartic'], domain='real', max_bits=53)\n"
+            "print(f'Found {len(quartic_entries)} real FP64 quartic shards:')\n"
+            "for e in quartic_entries[:8]:\n"
+            "    print(f'  {e.id:30s} | count={e.cost_hint.get(\"count\", \"?\"):>6} | tags={e.tags}')"
+        ),
+        nbf.v4.new_markdown_cell(
+            "## 2. Run a Solver on a Single Test Case\n\n"
+            "Use `find_case_index` + `subset_lanes([idx])` (or `Runner.run_solver(..., case_ids=[...])`) to isolate one polynomial."
+        ),
+        nbf.v4.new_code_cell(
+            "ds_toms = store.select(ids=['quartic_toms_table1_26'])[0]\n"
+            "idx = pb.notebook.find_case_index(ds_toms, 'case_19')\n"
+            "single_ds = ds_toms.subset_lanes([idx])\n\n"
+            "# Wrap any Python callable with 1 line (receives ascending coefficients c[0..D])\n"
+            "np_roots = pb.CallableAdapter('np-roots', lambda c_asc: np.roots(c_asc[::-1]), version=np.__version__)\n\n"
+            "req = pb.MultiLaneRequest(single_ds)\n"
+            "resp = pb.MultiLaneResponse(req)\n"
+            "np_roots.solve(req, resp)\n\n"
+            "summary = pb.notebook.inspect_case_summary(\n"
+            "    ds_toms, idx, solver_roots=resp.roots[0], solver_name='np-roots'\n"
+            ")\n"
+            "print('case_id:     ', summary['case_id'])\n"
+            "print('coeffs_asc:  ', summary['coeffs_asc'])\n"
+            "print('exact_nreal: ', summary['exact_nreal'])\n"
+            "print('fwd_err:     ', f\"{summary['fwd_err']:.3e}\")\n"
+            "print('bwd_err:     ', f\"{summary['bwd_err']:.3e}\")\n"
+            "print('oracle_roots:', summary['oracle_roots'])\n"
+            "print('solver_roots:', summary['solver_roots'])"
+        ),
+        nbf.v4.new_markdown_cell(
+            "## 3. Compare Multiple Solvers on a Dataset Set & Inspect Drilldown\n\n"
+            "Pass `capture_cases=True` to `Runner.compare` so `show_troubleshooting_dashboard` exposes the full Dataset → Test Case → Case Inspector drilldown."
+        ),
+        nbf.v4.new_code_cell(
+            "from adapters.python.numpy_adapters import NumpyBatchedEigvalsAdapter, FerrariNumpyAdapter\n\n"
+            "datasets = store.select(ids=['quartic_toms_table1_26', 'quartic_extreme_scales'])\n"
+            "runner = pb.Runner(evaluators=[\n"
+            "    pb.ForwardAccuracyEvaluator(),\n"
+            "    pb.BackwardStabilityEvaluator(),\n"
+            "    pb.RealRootEvaluator(),\n"
+            "    pb.PerformanceEvaluator(warmup=1, repeats=2),\n"
+            "])\n"
+            "report = runner.compare(\n"
+            "    [NumpyBatchedEigvalsAdapter(), FerrariNumpyAdapter(), np_roots],\n"
+            "    datasets,\n"
+            "    mode='full',\n"
+            "    capture_cases=True,\n"
+            "    gate=pb.GatePolicy(max_bwd_err=1e-10, max_non_finite=0.0),\n"
+            ")\n"
+            "pb.notebook.show_troubleshooting_dashboard(report, title='Multi-Solver Dataset Comparison')\n"
+        ),
+        nbf.v4.new_markdown_cell(
+            "## 4. Custom High-DPI Matplotlib Diagnostic Plot\n\n"
+            "For detailed inspection or publication figures, call `pb.notebook.plot_case_diagnostics(...)` on any `case_id`."
+        ),
+        nbf.v4.new_code_cell(
+            "%matplotlib inline\n"
+            "import matplotlib.pyplot as plt\n\n"
+            "fig = pb.notebook.plot_case_diagnostics(\n"
+            "    ds_toms, 'case_19', solver_roots=resp.roots[0], solver_name='np-roots'\n"
+            ")\n"
+            "plt.show()\n"
+        ),
+    ]
+    out = NB_DIR / "01_api_and_case_analysis.ipynb"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    nbf.write(_make_nb(cells), out)
+    return out
+
+
 def build_workbench_notebook() -> Path:
     colab_url = (
         "https://colab.research.google.com/github/cristianburrini/polybench/"
@@ -30,7 +283,7 @@ def build_workbench_notebook() -> Path:
     )
     cells = [
         nbf.v4.new_markdown_cell(
-            f"# `polybench` Interactive Solver Evaluation & Troubleshooting Workbench\n\n"
+            f"# `polybench` Interactive Solver Evaluation Workbench\n\n"
             f"[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]({colab_url})\n\n"
             "Interactive notebook built on [`polybench`](https://github.com/cristianburrini/polybench) (MIT) "
             "for evaluating univariate polynomial root-finders against 256-bit / 512-bit dual-oracle `.pbench` shards.\n\n"
@@ -83,13 +336,7 @@ def build_workbench_notebook() -> Path:
         ),
         nbf.v4.new_markdown_cell(
             "## 3. Run Solvers & Interactive Drilldown Dashboard\n\n"
-            "Below we run:\n"
-            "- `numpy-batched-eigvals` (`adapters/python/numpy_adapters.py`)\n"
-            "- `ferrari-closed-form-numpy` (closed-form quartic formula)\n"
-            "- A 1-line `pb.CallableAdapter` wrapping `np.roots`\n"
-            "- *(Optional)* `polypp` if installed (`pip install polypp`).\n\n"
-            "Passing `capture_cases=True` enables the interactive **Dataset → Test Cases → Case Inspector** drilldown below: "
-            "click any dataset row to browse its cases, and click any `case_id` to inspect coefficients, expected roots, and inline plots."
+            "Click any dataset row to browse its cases, and click any `case_id` to inspect coefficients, expected roots, and inline plots."
         ),
         nbf.v4.new_code_cell(
             "from adapters.python.numpy_adapters import NumpyBatchedEigvalsAdapter, FerrariNumpyAdapter\n\n"
@@ -132,23 +379,14 @@ def build_workbench_notebook() -> Path:
             ")\n"
         ),
         nbf.v4.new_markdown_cell(
-            "## 4. High-DPI Matplotlib Case Inspector\n\n"
-            "For publication or detailed zoom, pass any `case_id` to `pb.notebook.plot_case_diagnostics(...)`."
-        ),
-        nbf.v4.new_code_cell(
-            "%matplotlib inline\n"
-            "import matplotlib.pyplot as plt\n\n"
-            "ds_nb = ds_map['quartic_near_biquad_stress']\n"
-            "sample_case = ds_nb.case_ids[0]\n"
-            "req_one = pb.MultiLaneRequest(ds_nb.subset_lanes([0]))\n"
-            "resp_one = pb.MultiLaneResponse(req_one)\n"
-            "FerrariNumpyAdapter().solve(req_one, resp_one)\n\n"
-            "fig = pb.notebook.plot_case_diagnostics(\n"
-            "    ds_nb, sample_case,\n"
-            "    solver_roots=resp_one.roots[0],\n"
-            "    solver_name='ferrari-closed-form-numpy',\n"
-            ")\n"
-            "plt.show()\n"
+            "---\n\n"
+            "### Further Analysis & Documentation\n\n"
+            "- **[Documentation Hub](https://github.com/cristianburrini/polybench/blob/master/docs/README.md)** · "
+            "**[Datasets (51 shards)](https://github.com/cristianburrini/polybench/blob/master/docs/datasets.md)** · "
+            "**[Python API](https://github.com/cristianburrini/polybench/blob/master/docs/api_python.md)** · "
+            "**[C++ API](https://github.com/cristianburrini/polybench/blob/master/docs/api_cpp.md)**\n"
+            "- **[API & Custom Case Analysis Demo (Colab)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/01_api_and_case_analysis.ipynb)**\n"
+            "- **[Generic Multi-Issue Bug Report Runner (Colab)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/issue_report.ipynb)**"
         ),
     ]
     out = NB_DIR / "polybench_workbench.ipynb"
@@ -157,145 +395,8 @@ def build_workbench_notebook() -> Path:
     return out
 
 
-def build_yuksel_repro_notebook() -> Path:
-    colab_url = (
-        "https://colab.research.google.com/github/cristianburrini/polybench/"
-        "blob/master/notebooks/repros/yuksel_cyPolynomial_toms_audit.ipynb"
-    )
-    cells = [
-        nbf.v4.new_markdown_cell(
-            f"# Repro: `cemyuksel/cyCodeBase` (`cyPolynomial.h`) on ACM TOMS 1010 & Extreme-Scale Quartics\n\n"
-            f"[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]({colab_url})\n\n"
-            "Reproducible evaluation of [`cemyuksel/cyCodeBase`](https://github.com/cemyuksel/cyCodeBase) (`cyPolynomial.h`) "
-            "against 256-bit dual-oracle (MPFR + MPSolve) quartic test shards using [`polybench`](https://github.com/cristianburrini/polybench) (MIT). "
-            "Raw IEEE-754 double coefficients are passed directly to `cy::PolynomialRoots<4, double>` with per-case "
-            "2-second POSIX `fork()+alarm()` timeout isolation so non-terminating cases are reported without hanging the kernel.\n\n"
-            "**To test a fix:** change `CY_COMMIT` in the first cell to any branch or commit SHA on `cemyuksel/cyCodeBase` and select **Run All**."
-        ),
-        nbf.v4.new_code_cell(
-            "# === Configuration (change CY_COMMIT to test any branch/commit) ===\n"
-            "CY_COMMIT = '62da186e0b2f2d3673d1f18386c66caf5798cd9b'\n"
-            "X_ERROR   = 1e-12\n"
-            "TIMEOUT_S = 2.0\n"
-        ),
-        nbf.v4.new_code_cell(
-            "# Bootstrap polybench (works both in Google Colab and locally)\n"
-            "import os, sys, subprocess\n"
-            "from pathlib import Path\n\n"
-            "REPO_ROOT = None\n"
-            "for cand in [Path.cwd(), Path.cwd().parent, Path.cwd().parent.parent]:\n"
-            "    if (cand / 'python' / 'polybench').is_dir():\n"
-            "        REPO_ROOT = cand\n"
-            "        break\n"
-            "if REPO_ROOT is None:\n"
-            "    REPO_ROOT = Path('/content/polybench')\n"
-            "    if not REPO_ROOT.is_dir():\n"
-            "        subprocess.check_call(['git', 'clone', '--depth', '1', 'https://github.com/cristianburrini/polybench.git', str(REPO_ROOT)])\n"
-            "    subprocess.check_call([sys.executable, '-m', 'pip', 'install', '-q', 'numpy', 'matplotlib'])\n\n"
-            "if str(REPO_ROOT / 'python') not in sys.path:\n"
-            "    sys.path.insert(0, str(REPO_ROOT / 'python'))\n\n"
-            "import numpy as np\n"
-            "import polybench as pb\n"
-            "print(f'polybench {pb.__version__} ready | testing cyCodeBase @ {CY_COMMIT[:10]}')"
-        ),
-        nbf.v4.new_markdown_cell(
-            "## 1. Run `cyPolynomial.h` & Interactive Troubleshooting Dashboard\n\n"
-            "Evaluates two quartic suites:\n"
-            "- `quartic_toms_table1_26`: 28 ACM TOMS Algorithm 1010 Table 1–26 benchmark quartics.\n"
-            "- `quartic_extreme_scales`: 15 extreme-scale and unit-scale edge-case quartics (including `biquad_zero_d`).\n\n"
-            "**Interactive drilldown:** click any dataset row (or failure link in the triage table) to view all test cases, "
-            "then click any `case_id` to inspect its exact ascending coefficients, copyable C++ array declaration, "
-            "256-bit oracle vs solver roots, and inline complex-plane / $P(x)$ diagnostic plots."
-        ),
-        nbf.v4.new_code_cell(
-            "CACHE_DIR = REPO_ROOT / 'datasets_out' if (REPO_ROOT / 'datasets_out').is_dir() else Path('/tmp/polybench_cache')\n"
-            "store = pb.DatasetStore.from_manifests([REPO_ROOT / 'manifests' / 'public_manifest.json'], cache_dir=CACHE_DIR)\n"
-            "datasets = store.select(ids=['quartic_toms_table1_26', 'quartic_extreme_scales'])\n"
-            "ds_map = {d.dataset_id: d for d in datasets}\n\n"
-            "yuksel = pb.load_yuksel_cypoly_adapter(\n"
-            "    commit=CY_COMMIT,\n"
-            "    x_error=X_ERROR,\n"
-            "    timeout_s=TIMEOUT_S,\n"
-            ")\n\n"
-            "runner = pb.Runner(evaluators=[\n"
-            "    pb.RealRootEvaluator(),\n"
-            "    pb.PerformanceEvaluator(warmup=0, repeats=1),\n"
-            "])\n"
-            "sol_report = runner.run_solver(\n"
-            "    yuksel,\n"
-            "    datasets,\n"
-            "    mode='full',\n"
-            "    eval_mode=pb.EvalMode.REAL_ONLY,\n"
-            "    capture_cases=True,\n"
-            "    gate=pb.GatePolicy(min_nreal_match_rate=1.0, max_non_finite=0.0),\n"
-            ")\n"
-            "print('Timed-out (HANG) cases:', yuksel.timeout_cases)\n"
-            "pb.notebook.show_troubleshooting_dashboard(\n"
-            "    sol_report,\n"
-            "    title=f'cyPolynomial.h ({CY_COMMIT[:8]}) 256-bit Oracle Audit',\n"
-            "    timeout_cases={yuksel.metadata().name: yuksel.timeout_cases},\n"
-            ")\n"
-        ),
-        nbf.v4.new_markdown_cell(
-            "## 2. Root Cause & Suggested Fix for `FindOpen()` Infinite Loop (`case_22`)\n\n"
-            "Click **`quartic_toms_table1_26/case_22`** in the dashboard above to inspect the exact ascending coefficients "
-            "and copy the standalone C++ `const double c[5]` array.\n\n"
-            "### Root Cause (`cyPolynomial.h`, lines 506–540)\n"
-            "Inside `cy::RootFinderNewton::FindOpen<N, ftype, boundError, openMin>`, when Newton steps fail on extreme-scale coefficients "
-            "(`max|c_k / c_4| ≈ 1.1e307`), the fallback step `delta *= 2` doubles until `xr` overflows to `±inf` (or `PolynomialEval` overflows to `inf - inf = NaN`). "
-            "Once `yr` becomes `NaN`:\n"
-            "- `IsDifferentSign(ym, yr)` evaluates to `false`, and\n"
-            "- `while ( yr != 0 )` remains `true` indefinitely in IEEE-754 arithmetic (`NaN != 0`).\n\n"
-            "### Suggested 1-Line Guard\n"
-            "Adding a finiteness check immediately after `PolynomialEval` (line 537, matching `IsFinite` used in `FindClosed` on line 405) terminates the loop cleanly:\n\n"
-            "```cpp\n"
-            "yr = PolynomialEval<N,ftype>( coef, xr );\n"
-            "if ( !IsFinite(xr) || !IsFinite(yr) ) break;\n"
-            "otherside = IsDifferentSign( ym, yr );\n"
-            "```"
-        ),
-        nbf.v4.new_markdown_cell(
-            "## 3. High-DPI Matplotlib Visual Diagnostics\n\n"
-            "Side-by-side complex root plane and signed real-axis profile $y = \\operatorname{asinh}(P(x)/s)$ for three representative cases:\n"
-            "1. **`quartic_toms_table1_26/case_22`** — non-terminating loop (`HANG > 2s`).\n"
-            "2. **`quartic_extreme_scales/biquad_zero_d`** — unit-scale (`max|c_k/c_4| = 1`) biquadratic $x^4 - x^2 = 0$ with an exact tangent double root at $x = 0$ (oracle `nreal=4`, returned `2`).\n"
-            "3. **`quartic_toms_table1_26/case_14`** — $(x - 1000)^4 = 0$ (oracle `nreal=4`, returned `0`)."
-        ),
-        nbf.v4.new_code_cell(
-            "%matplotlib inline\n"
-            "import matplotlib.pyplot as plt\n\n"
-            "def _run_and_plot(ds, local_id):\n"
-            "    idx = pb.notebook.find_case_index(ds, local_id)\n"
-            "    sub = ds.subset_lanes([idx])\n"
-            "    req = pb.MultiLaneRequest(sub, mode=pb.EvalMode.REAL_ONLY)\n"
-            "    resp = pb.MultiLaneResponse(req)\n"
-            "    yuksel.timeout_cases.clear()\n"
-            "    yuksel.solve(req, resp)\n"
-            "    cid = ds.case_ids[idx]\n"
-            "    timed_out = cid in yuksel.timeout_cases\n"
-            "    nr = int(resp.nreal[0]) if resp.nreal is not None else None\n"
-            "    info = pb.notebook.inspect_case_summary(\n"
-            "        ds, idx, solver_roots=resp.roots[0], solver_nreal=nr,\n"
-            "        solver_name='cyPolynomial.h', timed_out=timed_out,\n"
-            "    )\n"
-            "    print(f\"=== {info['case_id']} | coeffs={info['coeffs_asc']} | oracle_nreal={info['exact_nreal']} vs got={nr} | timed_out={timed_out} ===\")\n"
-            "    pb.notebook.plot_case_diagnostics(\n"
-            "        ds, idx, solver_roots=resp.roots[0], solver_nreal=nr,\n"
-            "        solver_name='cyPolynomial.h', timed_out=timed_out,\n"
-            "    )\n"
-            "    plt.show()\n\n"
-            "_run_and_plot(ds_map['quartic_toms_table1_26'], 'case_22')\n"
-            "_run_and_plot(ds_map['quartic_extreme_scales'], 'biquad_zero_d')\n"
-            "_run_and_plot(ds_map['quartic_toms_table1_26'], 'case_14')\n"
-        ),
-    ]
-    out = NB_DIR / "repros" / "yuksel_cyPolynomial_toms_audit.ipynb"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    nbf.write(_make_nb(cells), out)
-    return out
-
-
 if __name__ == "__main__":
-    p1 = build_workbench_notebook()
-    p2 = build_yuksel_repro_notebook()
-    print(f"Generated:\n  - {p1}\n  - {p2}")
+    p1 = build_issue_report_notebook()
+    p2 = build_api_demo_notebook()
+    p3 = build_workbench_notebook()
+    print(f"Generated:\n  - {p1}\n  - {p2}\n  - {p3}")

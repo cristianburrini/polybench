@@ -620,35 +620,117 @@ def test_notebook_html_and_plot_diagnostics(tmp_path: Path):
     assert png_path.is_file() and png_path.stat().st_size > 1000
 
 
-def test_executed_notebooks_valid_and_yuksel_neutral():
-    """Verify both shipped notebooks are valid nbformat v4 with executed outputs, zero errors, and Yuksel neutrality."""
+def test_executed_notebooks_and_docs_valid():
+    """Verify all shipped generic notebooks & docs exist, have executed outputs with zero errors, and no solver-specific repros are committed."""
     repo_root = Path(__file__).resolve().parent.parent
-    wb_path = repo_root / "notebooks" / "polybench_workbench.ipynb"
-    yk_path = repo_root / "notebooks" / "repros" / "yuksel_cyPolynomial_toms_audit.ipynb"
+    assert not (repo_root / "notebooks" / "repros").exists(), "Solver-specific repros should stay off-band, not committed in notebooks/repros/"
 
-    for p in (wb_path, yk_path):
+    for doc_name in ("README.md", "datasets.md", "api_python.md", "api_cpp.md", "issue_reporting.md"):
+        dp = repo_root / "docs" / doc_name
+        assert dp.is_file() and dp.stat().st_size > 500, f"Missing or empty doc: {dp}"
+
+    nb_specs = [
+        (repo_root / "notebooks" / "issue_report.ipynb", ["pb-issue-panel", "pb-ds-panel", "pb-case", "<svg "]),
+        (repo_root / "notebooks" / "01_api_and_case_analysis.ipynb", ["pb-ds-panel", "pb-case", "<svg "]),
+        (repo_root / "notebooks" / "polybench_workbench.ipynb", ["pb-ds-panel", "pb-case", "<svg "]),
+    ]
+    for p, expected_markers in nb_specs:
         assert p.is_file(), f"Missing notebook {p}"
         nb = json.loads(p.read_text(encoding="utf-8"))
         assert nb["nbformat"] == 4
         code_cells = [c for c in nb["cells"] if c.get("cell_type") == "code"]
         assert len(code_cells) >= 3
-        has_html = False
-        has_png = False
+        html_joined = []
         for cell in code_cells:
             for out in cell.get("outputs", []):
                 assert out.get("output_type") != "error", f"Error output in {p.name}: {out}"
-                data = out.get("data", {})
-                if "text/html" in data:
-                    has_html = True
-                if "image/png" in data:
-                    has_png = True
-        assert has_html, f"Expected inline HTML output in {p.name}"
-        assert has_png, f"Expected embedded matplotlib PNG output in {p.name}"
+                h = out.get("data", {}).get("text/html")
+                if h:
+                    html_joined.append("".join(h) if isinstance(h, list) else h)
+        all_html = "\n".join(html_joined)
+        for marker in expected_markers:
+            assert marker in all_html, f"Expected {marker!r} in rendered outputs of {p.name}"
 
-    yk_text = yk_path.read_text(encoding="utf-8")
-    assert "polypp" not in yk_text.lower(), "Yuksel repro notebook must not reference polypp"
-    assert "100% solver-neutral" not in yk_text.lower()
-    assert "quartic_toms_table1_26/case_22" in yk_text
-    assert "pb-ds-panel" in yk_text and "pb-case" in yk_text and "<svg " in yk_text
+
+def test_multi_issue_bundle_codec_runner_html_and_cli(tmp_path: Path, capsys):
+    """Verify off-band IssueBundle JSON/token codec, live REPRODUCED/FIXED execution, 3-level HTML drilldown, and CLI."""
+    shard = tmp_path / "iss_quad.pbench"
+    _make_quad_shard(shard, "iss_q", lanes=4, steps=1, exact_bits=53)
+    mpath = tmp_path / "manifest.json"
+    assert cli_main(["index", "build", "--dir", str(tmp_path), "--name", "iss-v1", "--output", str(mpath)]) == 0
+    store = pb.DatasetStore.from_manifests([mpath])
+
+    bundle = pb.IssueBundle.from_dict({
+        "schema_version": 1,
+        "report_title": "Synthetic Multi-Issue Verification",
+        "recipient": "Maintainer",
+        "intro_markdown": "Context intro with **bold** and `code`.",
+        "footer_markdown": "Closing note.",
+        "solver": {"id": "numpy_roots", "eval_mode": "standard"},
+        "issues": [
+            {
+                "id": "ISS-001",
+                "title": "Injected bad root on case_m0_t0",
+                "priority": "P0-Critical",
+                "category": "ACCURACY",
+                "description": "Triggers a failure on case_m0_t0.",
+                "datasets": ["iss_q"],
+                "case_ids": ["case_m0_t0"],
+                "gate": {"max_bwd_err": 1e-10, "max_non_finite": 0.0},
+                "analysis_markdown": "### Root cause\nInjected perturbation `1e-2`.",
+            },
+            {
+                "id": "ISS-002",
+                "title": "Clean passing case_m1_t0",
+                "priority": "P2-Medium",
+                "category": "ACCURACY",
+                "description": "Should pass cleanly and show FIXED.",
+                "datasets": ["iss_q"],
+                "case_ids": ["case_m1_t0"],
+                "gate": {"max_bwd_err": 1e-10, "max_non_finite": 0.0},
+            },
+        ],
+    })
+
+    # Round-trip JSON + compact pbissue1: token
+    tok = bundle.to_token()
+    assert tok.startswith("pbissue1:")
+    decoded = pb.load_issue_bundle(tok)
+    assert decoded.report_title == bundle.report_title
+    assert len(decoded.issues) == 2
+
+    # Custom adapter that fails ISS-001 (case_m0_t0) and passes ISS-002 (case_m1_t0)
+    def _flaky_solver(c_asc):
+        rs = np.roots(c_asc[::-1])
+        # case_m0_t0 has r1=1.0, r2=-2.0 -> c0 = -2.0
+        if abs(c_asc[0] - (-2.0)) < 1e-12:
+            rs = rs.copy()
+            rs[0] += 0.1
+        return rs
+
+    flaky = pb.CallableAdapter("flaky-quad", _flaky_solver)
+    res = pb.run_issue_bundle(decoded, store, adapter=flaky)
+    assert res.reproduced_count == 1
+    assert res.fixed_count == 1
+    assert res.results[0].reproduced is True
+    assert res.results[1].reproduced is False
+
+    html_doc = pb.notebook.render_issue_report_html(res)
+    for token in ("ISS-001", "ISS-002", "P0-Critical", "REPRODUCED", "FIXED",
+                  "pb-issue-panel", "pb-iss-row", "pb-ds-panel", "pb-case", "<svg ", "Root cause"):
+        assert token in html_doc
+
+    # CLI validate / encode / decode / run (--html-out)
+    bpath = tmp_path / "bundle.json"
+    bpath.write_text(bundle.to_json(), encoding="utf-8")
+    assert cli_main(["issue", "validate", str(bpath)]) == 0
+    assert cli_main(["issue", "encode", str(bpath)]) == 0
+    enc_out = capsys.readouterr().out.strip().splitlines()[-1]
+    assert enc_out.startswith("pbissue1:")
+    assert cli_main(["issue", "decode", enc_out]) == 0
+    html_out = tmp_path / "out_report.html"
+    # numpy_roots passes both issues cleanly -> exit code 0 (all fixed)
+    assert cli_main(["issue", "run", str(bpath), "--manifest", str(mpath), "--html-out", str(html_out)]) == 0
+    assert html_out.is_file() and "Synthetic Multi-Issue Verification" in html_out.read_text(encoding="utf-8")
 
 

@@ -50,7 +50,19 @@ from .format import (
     write_pbench_file,
 )
 from . import dashboard
+from . import issue_report
 from . import notebook
+from .issue_report import (
+    IssueBundle,
+    IssueBundleRunResult,
+    IssueItem,
+    IssueRunResult,
+    SolverSpec,
+    decode_issue_token,
+    load_issue_bundle,
+    resolve_solver_adapter,
+    run_issue_bundle,
+)
 from .adapters_generic import (
     CallableAdapter,
     SubprocessCliAdapter,
@@ -62,7 +74,7 @@ from .adapters_generic import (
 from .manifest import DatasetStore, ManifestEntry, build_manifest_from_dir
 from .runner import BenchmarkReport, GatePolicy, Runner, SolverReport, SplitMix64
 
-__version__ = "1.5.0"
+__version__ = "1.6.0"
 
 __all__ = [
     "__version__",
@@ -115,7 +127,17 @@ __all__ = [
     "BenchmarkReport",
     "SplitMix64",
     "dashboard",
+    "issue_report",
     "notebook",
+    "SolverSpec",
+    "IssueItem",
+    "IssueBundle",
+    "IssueRunResult",
+    "IssueBundleRunResult",
+    "load_issue_bundle",
+    "decode_issue_token",
+    "resolve_solver_adapter",
+    "run_issue_bundle",
     "CallableAdapter",
     "SubprocessCliAdapter",
     "build_cpp_cli_adapter",

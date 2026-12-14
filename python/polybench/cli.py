@@ -19,7 +19,9 @@ from .dashboard import (
     merge_reports_to_snapshot,
 )
 from .format import read_pbench_file
+from .issue_report import decode_issue_token, load_issue_bundle, run_issue_bundle
 from .manifest import DatasetStore, build_manifest_from_dir
+from .notebook import render_issue_report_html
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -101,6 +103,26 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_dc = dash_sub.add_parser("check", help="Evaluate accuracy, contract completeness, and same-HW speed regressions")
     p_dc.add_argument("--history", required=True)
     p_dc.add_argument("--max-slowdown-pct", type=float, default=15.0)
+
+    # polybench issue {validate, encode, decode, run}
+    p_iss = sub.add_parser("issue", help="Validate, encode/decode, or execute off-band multi-issue report bundles")
+    iss_sub = p_iss.add_subparsers(dest="iss_cmd", required=True)
+
+    p_iv = iss_sub.add_parser("validate", help="Validate an issue bundle JSON or pbissue1: token")
+    p_iv.add_argument("source", help="Path to bundle .json, raw JSON, or pbissue1: token")
+
+    p_ie = iss_sub.add_parser("encode", help="Encode an issue bundle JSON into a compact single-line pbissue1: token")
+    p_ie.add_argument("source", help="Path to bundle .json")
+
+    p_id = iss_sub.add_parser("decode", help="Decode a pbissue1: token into formatted JSON")
+    p_id.add_argument("token", help="pbissue1:... token string")
+
+    p_ir = iss_sub.add_parser("run", help="Execute a multi-issue bundle and optionally export interactive HTML")
+    p_ir.add_argument("source", help="Path to bundle .json or pbissue1: token")
+    p_ir.add_argument("--manifest", action="append", required=True)
+    p_ir.add_argument("--cache-dir", default=None)
+    p_ir.add_argument("--solver-ref", default=None, help="Override solver ref/commit to verify a fix")
+    p_ir.add_argument("--html-out", default=None, help="Optional output path for standalone interactive HTML report")
 
     args = parser.parse_args(argv)
 
@@ -208,6 +230,43 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"Dashboard check: {'PASS' if reg.passed else 'FAIL'} "
                   f"(hard_fails={reg.hard_fail_count}, warns={reg.warn_count})")
             return 0 if reg.passed else 1
+
+    if args.cmd == "issue":
+        if args.iss_cmd == "validate":
+            b = load_issue_bundle(args.source)
+            print(f"Valid IssueBundle: {b.report_title!r} | solver={b.solver.id} (ref={b.solver.ref or 'default'}) | issues={len(b.issues)}")
+            for iss in b.issues:
+                print(f"  - {iss.id:8s} | {iss.priority:12s} | {iss.category:20s} | datasets={iss.datasets} | {iss.title}")
+            return 0
+        if args.iss_cmd == "encode":
+            b = load_issue_bundle(args.source)
+            print(b.to_token())
+            return 0
+        if args.iss_cmd == "decode":
+            b = decode_issue_token(args.token)
+            sys.stdout.write(b.to_json())
+            return 0
+        if args.iss_cmd == "run":
+            b = load_issue_bundle(args.source)
+            store = DatasetStore.from_manifests(args.manifest, cache_dir=args.cache_dir)
+            res = run_issue_bundle(b, store, solver_ref_override=args.solver_ref)
+            for r in res.results:
+                st = "REPRODUCED" if r.reproduced else "FIXED"
+                print(f"[{st:10s}] {r.issue.id} ({r.issue.priority}) {r.issue.title} "
+                      f"[cases={r.total_cases}, fail={r.failed_cases}, hang={r.hang_cases}]")
+            if args.html_out:
+                out_p = Path(args.html_out)
+                out_p.parent.mkdir(parents=True, exist_ok=True)
+                body = render_issue_report_html(res)
+                doc = (
+                    "<!doctype html><html><head><meta charset='utf-8'>"
+                    f"<title>{b.report_title}</title></head>"
+                    "<body style='max-width:1180px;margin:24px auto;padding:0 16px;background:#f8fafc;'>"
+                    f"{body}</body></html>\n"
+                )
+                out_p.write_text(doc, encoding="utf-8")
+                print(f"Wrote interactive HTML report -> {out_p}")
+            return 0 if res.reproduced_count == 0 else 1
 
     return 1
 

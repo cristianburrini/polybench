@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import html
 import math
+import re
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
@@ -24,6 +25,7 @@ from .adapters_generic import load_registry
 from .dashboard import RunEnvironment, summarize_report_to_snapshot
 from .evaluators import CaseResult, exact_min_bottleneck_match, poly_bwd_err_max
 from .format import LoadedDataset
+from .issue_report import IssueBundleRunResult
 from .runner import BenchmarkReport, SolverReport
 
 
@@ -885,6 +887,272 @@ def show_troubleshooting_dashboard(
             timeout_cases=timeout_cases,
             env=env,
             max_inline_plots_per_dataset=max_inline_plots_per_dataset,
+        )
+    )
+
+
+def _mini_markdown_to_html(md_text: str) -> str:
+    """Zero-dependency safe Markdown subset renderer (headings, lists, code blocks, inline code, bold, links)."""
+    if not md_text or not md_text.strip():
+        return ""
+
+    def _inline(s: str) -> str:
+        esc = html.escape(s)
+        esc = re.sub(r"`([^`]+)`", r"<code style='background:#f1f5f9;padding:1px 4px;border-radius:3px;'>\1</code>", esc)
+        esc = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", esc)
+        esc = re.sub(
+            r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+            r"<a href='\2' target='_blank' rel='noopener' style='color:#1d4ed8;'>\1</a>",
+            esc,
+        )
+        return esc
+
+    lines = md_text.replace("\r\n", "\n").split("\n")
+    out: List[str] = []
+    in_code = False
+    code_buf: List[str] = []
+    in_ul = False
+
+    def _close_ul() -> None:
+        nonlocal in_ul
+        if in_ul:
+            out.append("</ul>")
+            in_ul = False
+
+    for raw in lines:
+        if raw.strip().startswith("```"):
+            _close_ul()
+            if in_code:
+                out.append(
+                    "<pre style='margin:6px 0;padding:8px 10px;background:#0f172a;color:#e2e8f0;"
+                    "border-radius:6px;font-size:0.78rem;overflow-x:auto;'>"
+                    f"{html.escape(chr(10).join(code_buf))}</pre>"
+                )
+                code_buf.clear()
+                in_code = False
+            else:
+                in_code = True
+            continue
+        if in_code:
+            code_buf.append(raw)
+            continue
+
+        stripped = raw.strip()
+        if not stripped:
+            _close_ul()
+            continue
+        if stripped.startswith("### "):
+            _close_ul()
+            out.append(f"<h4 style='margin:10px 0 4px 0;font-size:0.92rem;color:#0f172a;'>{_inline(stripped[4:])}</h4>")
+        elif stripped.startswith("## "):
+            _close_ul()
+            out.append(f"<h3 style='margin:10px 0 6px 0;font-size:0.98rem;color:#0f172a;'>{_inline(stripped[3:])}</h3>")
+        elif stripped.startswith(("- ", "* ")):
+            if not in_ul:
+                out.append("<ul style='margin:4px 0 6px 18px;padding:0;'>")
+                in_ul = True
+            out.append(f"<li style='margin:2px 0;'>{_inline(stripped[2:])}</li>")
+        else:
+            _close_ul()
+            out.append(f"<p style='margin:4px 0;line-height:1.45;'>{_inline(stripped)}</p>")
+
+    _close_ul()
+    if in_code and code_buf:
+        out.append(
+            "<pre style='margin:6px 0;padding:8px 10px;background:#0f172a;color:#e2e8f0;"
+            "border-radius:6px;font-size:0.78rem;overflow-x:auto;'>"
+            f"{html.escape(chr(10).join(code_buf))}</pre>"
+        )
+    return "".join(out)
+
+
+def _priority_pill(priority: str) -> str:
+    p = priority.strip().upper()
+    if p.startswith("P0") or "CRIT" in p:
+        bg = "#991b1b"
+    elif p.startswith("P1") or "HIGH" in p:
+        bg = "#dc2626"
+    elif p.startswith("P2") or "MED" in p:
+        bg = "#d97706"
+    else:
+        bg = "#2563eb"
+    return (
+        f"<span style='background:{bg};color:#fff;padding:2px 7px;border-radius:4px;"
+        f"font-weight:700;font-size:0.74rem;white-space:nowrap;'>{html.escape(priority)}</span>"
+    )
+
+
+def render_issue_report_html(
+    run_result: IssueBundleRunResult,
+    *,
+    max_inline_plots_per_dataset: int = 64,
+    include_docs_footer: bool = True,
+) -> str:
+    """Render a 3-level interactive Multi-Issue Report Dashboard:
+      Level 0: Issue Table (ID, Priority, Category, Title/Description, Live REPRODUCED / FIXED status)
+      Level 1: Click an Issue -> Issue Details + Live Dataset Troubleshooting Dashboard + Analysis/Fix
+      Level 2: Click a Dataset -> Filterable Test Cases Table
+      Level 3: Click a Case ID -> Coefficients, Copyable C++/Python Repro, Oracle vs Solver Roots & SVG Plot
+    """
+    b = run_result.bundle
+    root_id = f"pb_iss_{uuid.uuid4().hex[:8]}"
+
+    intro_html = ""
+    if b.intro_markdown.strip():
+        intro_html = (
+            "<div style='margin-top:10px;padding:10px 12px;background:#f8fafc;border-left:3px solid #2563eb;"
+            "border-radius:0 6px 6px 0;font-size:0.86rem;color:#1e293b;'>"
+            f"{_mini_markdown_to_html(b.intro_markdown)}</div>"
+        )
+
+    rec_line = f" · <strong>To:</strong> {html.escape(b.recipient)}" if b.recipient else ""
+    header_card = (
+        "<div style='background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;margin-bottom:14px;'>"
+        "<div style='display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;'>"
+        f"<div><h2 style='margin:0;font-size:1.15rem;color:#0f172a;'>{html.escape(b.report_title)}</h2>"
+        f"<div style='font-size:0.82rem;color:#475569;margin-top:3px;'>"
+        f"<strong>Solver:</strong> <code>{html.escape(run_result.solver_name)}</code> "
+        f"(<code>{html.escape(run_result.solver_ref)}</code>){rec_line}</div></div>"
+        "<div style='display:flex;gap:8px;align-items:center;font-size:0.80rem;'>"
+        f"<span style='background:#f1f5f9;color:#0f172a;padding:4px 10px;border-radius:6px;font-weight:700;'>Issues: {len(run_result.results)}</span>"
+        f"<span style='background:#fee2e2;color:#991b1b;padding:4px 10px;border-radius:6px;font-weight:700;'>Reproduced: {run_result.reproduced_count}</span>"
+        f"<span style='background:#dcfce7;color:#166534;padding:4px 10px;border-radius:6px;font-weight:700;'>Fixed: {run_result.fixed_count}</span>"
+        "</div></div>"
+        f"{intro_html}</div>"
+    )
+
+    table_rows: List[str] = []
+    issue_panels: List[str] = []
+    first_repro_opened = False
+
+    for idx, r in enumerate(run_result.results):
+        iss = r.issue
+        panel_id = f"{root_id}_iss_{idx}"
+        live_pill = (
+            "<span style='background:#fee2e2;color:#991b1b;padding:2px 8px;border-radius:4px;font-weight:700;font-size:0.75rem;'>REPRODUCED</span>"
+            if r.reproduced
+            else "<span style='background:#dcfce7;color:#166534;padding:2px 8px;border-radius:4px;font-weight:700;font-size:0.75rem;'>FIXED</span>"
+        )
+        counts_txt = f"{r.total_cases} ({r.failed_cases} fail / {r.hang_cases} hang)"
+
+        table_rows.append(
+            f"<tr class='pb-iss-row' data-panel='{panel_id}' style='cursor:pointer;border-bottom:1px solid #e2e8f0;'>"
+            f"<td style='padding:7px 8px;'><code><strong>{html.escape(iss.id)}</strong></code></td>"
+            f"<td style='padding:7px 8px;'>{_priority_pill(iss.priority)}</td>"
+            f"<td style='padding:7px 8px;font-size:0.78rem;color:#334155;'><code>{html.escape(iss.category)}</code></td>"
+            f"<td style='padding:7px 8px;'><div style='font-weight:600;color:#0f172a;'>{html.escape(iss.title)}</div>"
+            f"<div style='font-size:0.79rem;color:#475569;margin-top:2px;'>{html.escape(iss.description)}</div></td>"
+            f"<td style='padding:7px 8px;text-align:right;font-size:0.80rem;white-space:nowrap;'><code>{html.escape(counts_txt)}</code></td>"
+            f"<td style='padding:7px 8px;text-align:center;'>{live_pill}</td>"
+            f"<td style='padding:7px 8px;text-align:right;'>"
+            f"<button type='button' class='pb-open-iss' data-panel='{panel_id}' "
+            "style='padding:3px 9px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;"
+            "border-radius:6px;cursor:pointer;font-size:0.76rem;font-weight:600;white-space:nowrap;'>Inspect ▸</button></td>"
+            "</tr>"
+        )
+
+        inner_dash = render_troubleshooting_html(
+            r.report,
+            title=f"{iss.id} — {iss.title}",
+            timeout_cases={run_result.solver_name: r.timeout_cases},
+            max_inline_plots_per_dataset=max_inline_plots_per_dataset,
+        )
+        analysis_block = ""
+        if iss.analysis_markdown.strip():
+            analysis_block = (
+                "<div style='margin-top:12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px 14px;font-size:0.85rem;color:#1e293b;'>"
+                "<div style='font-weight:700;color:#0f172a;margin-bottom:6px;'>Analysis &amp; Notes</div>"
+                f"{_mini_markdown_to_html(iss.analysis_markdown)}</div>"
+            )
+
+        open_attr = ""
+        if r.reproduced and not first_repro_opened:
+            open_attr = " open"
+            first_repro_opened = True
+
+        issue_panels.append(
+            f"<details id='{panel_id}' class='pb-issue-panel'{open_attr} "
+            "style='background:#fff;border:1px solid #94a3b8;border-radius:10px;margin-top:14px;overflow:hidden;'>"
+            "<summary style='padding:11px 14px;background:#f1f5f9;cursor:pointer;display:flex;flex-wrap:wrap;"
+            "align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #cbd5e1;color:#0f172a;'>"
+            f"<span style='display:flex;flex-wrap:wrap;align-items:center;gap:8px;'>"
+            f"<code><strong>{html.escape(iss.id)}</strong></code> {_priority_pill(iss.priority)} "
+            f"<strong>{html.escape(iss.title)}</strong> {live_pill}</span>"
+            "<span style='color:#1d4ed8;font-size:0.80rem;font-weight:600;'>Click to toggle issue ▾</span>"
+            "</summary>"
+            "<div style='padding:12px 14px;background:#fff;'>"
+            f"{('<p style=\"margin:0 0 10px 0;font-size:0.86rem;color:#334155;\">' + html.escape(iss.description) + '</p>') if iss.description else ''}"
+            f"{inner_dash}"
+            f"{analysis_block}"
+            "</div></details>"
+        )
+
+    issue_table_card = (
+        "<div style='background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px;'>"
+        "<h3 style='margin:0 0 8px 0;color:#0f172a;'>Reported Issues (click any row to drill down)</h3>"
+        "<table style='width:100%;border-collapse:collapse;font-size:0.85rem;color:#0f172a;'>"
+        "<thead><tr style='background:#f8fafc;border-bottom:2px solid #cbd5e1;text-align:left;'>"
+        "<th style='padding:6px 8px;'>ID</th><th style='padding:6px 8px;'>Priority</th>"
+        "<th style='padding:6px 8px;'>Category</th><th style='padding:6px 8px;'>Title &amp; Description</th>"
+        "<th style='padding:6px 8px;text-align:right;'>Cases</th><th style='padding:6px 8px;text-align:center;'>Status</th>"
+        "<th style='padding:6px 8px;text-align:right;'>Action</th>"
+        "</tr></thead>"
+        f"<tbody>{''.join(table_rows)}</tbody></table></div>"
+    )
+
+    footer_html = ""
+    if b.footer_markdown.strip():
+        footer_html = (
+            "<div style='margin-top:14px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;font-size:0.86rem;color:#1e293b;'>"
+            f"{_mini_markdown_to_html(b.footer_markdown)}</div>"
+        )
+
+    docs_footer = ""
+    if include_docs_footer:
+        docs_footer = (
+            "<div style='margin-top:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;font-size:0.82rem;color:#334155;'>"
+            "<strong>Further Analysis &amp; Documentation:</strong> "
+            "<a href='https://github.com/cristianburrini/polybench/blob/master/docs/README.md' target='_blank' rel='noopener' style='color:#1d4ed8;'>Documentation Hub</a> · "
+            "<a href='https://github.com/cristianburrini/polybench/blob/master/docs/datasets.md' target='_blank' rel='noopener' style='color:#1d4ed8;'>Dataset Catalog (51 shards)</a> · "
+            "<a href='https://github.com/cristianburrini/polybench/blob/master/docs/api_python.md' target='_blank' rel='noopener' style='color:#1d4ed8;'>Python API</a> · "
+            "<a href='https://github.com/cristianburrini/polybench/blob/master/docs/api_cpp.md' target='_blank' rel='noopener' style='color:#1d4ed8;'>C++ API</a> · "
+            "<a href='https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/01_api_and_case_analysis.ipynb' target='_blank' rel='noopener' style='color:#1d4ed8;'>API &amp; Custom Analysis Demo (Colab)</a>"
+            "</div>"
+        )
+
+    style_block = f"<style>#{root_id} .pb-iss-row:hover {{ background:#f8fafc; }}</style>"
+    script_block = (
+        "<script>(function(){"
+        f"var root=document.getElementById('{root_id}');if(!root)return;"
+        "root.querySelectorAll('.pb-iss-row, .pb-open-iss').forEach(function(el){"
+        "  el.addEventListener('click',function(ev){"
+        "    ev.stopPropagation();"
+        "    var pid=el.getAttribute('data-panel');"
+        "    var p=document.getElementById(pid);if(!p)return;"
+        "    p.open=true;p.scrollIntoView({behavior:'smooth',block:'start'});"
+        "  });"
+        "});"
+        "})();</script>"
+    )
+
+    return (
+        f"<div id='{root_id}' style='font-family:system-ui,-apple-system,sans-serif;color:#0f172a;'>"
+        f"{style_block}{header_card}{issue_table_card}{''.join(issue_panels)}{footer_html}{docs_footer}{script_block}</div>"
+    )
+
+
+def show_issue_report(
+    run_result: IssueBundleRunResult,
+    *,
+    max_inline_plots_per_dataset: int = 64,
+    include_docs_footer: bool = True,
+) -> None:
+    """Display the 3-level interactive multi-issue report dashboard in Jupyter/Colab."""
+    _display_html(
+        render_issue_report_html(
+            run_result,
+            max_inline_plots_per_dataset=max_inline_plots_per_dataset,
+            include_docs_footer=include_docs_footer,
         )
     )
 

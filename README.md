@@ -7,7 +7,7 @@
 
 *Note: `polybench` was created by the authors of `polypp` and is maintained as a standalone MIT-licensed benchmark repository. Core `polybench` has no solver dependencies; adapters in `adapters/` are listed alphabetically and evaluated under the same accuracy, timeout, and timing harness. Contributions adding solvers or datasets are welcome.*
 
-See [DESIGN.md](DESIGN.md) for the architecture and [spec/pbench_format_v1.md](spec/pbench_format_v1.md) for the `.pbench` v1 interchange specification.
+See [docs/README.md](docs/README.md) for product documentation (datasets, Python/C++ APIs, CLI, and off-band issue reporting), [DESIGN.md](DESIGN.md) for architecture, and [spec/pbench_format_v1.md](spec/pbench_format_v1.md) for the `.pbench` v1 interchange specification.
 
 ## Key Capabilities
 
@@ -15,9 +15,10 @@ See [DESIGN.md](DESIGN.md) for the architecture and [spec/pbench_format_v1.md](s
 - **51 Curated 2-Oracle Shards (`datasets-v5`)**: 256-bit & 512-bit MPFR+MPSolve dual-oracle shards covering ACM TOMS 1010, Jenkins–Traub TOMS 493, MPSolve `pol_tests`, Aurentz 1–20, real & complex quartics, degrees $D = 1..70$, warm-start trajectories, FP32 Tier-A, high-volume 16k/8k/4k/2k soak suites, and graphics ray-tracing interval/first-root workloads.
 - **Universal Generic Adapters (`CallableAdapter`, `SubprocessCliAdapter`, `build_cpp_cli_adapter`)**: Evaluate any solver in Python, any CLI language (C++, Rust, Go, Julia, Fortran, MATLAB) over JSON-lines stdio, or any C++ header library with automatic POSIX `fork()+alarm()` per-case hang isolation.
 - **Community Solver Registry ([`adapters/registry.json`](adapters/registry.json))**: Alphabetical catalog of optional MIT adapter wrappers (`eigen3`, `ferrari`, `gsl`, `mpsolve`, `numpy`, `polypp`, `scipy`, `yuksel`) with license, website, download/install, and capability metadata.
-- **Interactive Collaborative Troubleshooting Notebooks ([`notebooks/`](notebooks/))**:
-  - [polybench_workbench.ipynb](notebooks/polybench_workbench.ipynb) — interactive multi-solver evaluation & visual root-plane / $P(x)$ debugger
-  - [repros/yuksel_cyPolynomial_toms_audit.ipynb](notebooks/repros/yuksel_cyPolynomial_toms_audit.ipynb) — 1-click Colab repro for `cyPolynomial.h` on ACM TOMS 1010 & extreme-scale quartics
+- **Interactive Notebooks ([`notebooks/`](notebooks/))**:
+  - [issue_report.ipynb](notebooks/issue_report.ipynb) — generic multi-issue report runner accepting off-band JSON bundles or `pbissue1:...` tokens with 3-level Issue → Dataset → Case drilldown
+  - [01_api_and_case_analysis.ipynb](notebooks/01_api_and_case_analysis.ipynb) — hands-on Python API demo (single case, dataset subset, custom adapters, and matplotlib diagnostics)
+  - [polybench_workbench.ipynb](notebooks/polybench_workbench.ipynb) — multi-solver evaluation workbench and Solver Registry explorer
 
 ## Quick Start
 
@@ -28,7 +29,7 @@ include(FetchContent)
 FetchContent_Declare(
   polybench
   GIT_REPOSITORY https://github.com/cristianburrini/polybench.git
-  GIT_TAG v1.4.0
+  GIT_TAG v1.6.0
 )
 FetchContent_MakeAvailable(polybench)
 target_link_libraries(my_eval PRIVATE polybench::polybench)
