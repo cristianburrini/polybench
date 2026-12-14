@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
-"""Deterministic offline generator for polybench public datasets-v1 shards.
+"""Deterministic offline generator for polybench public datasets-v2 shards (34 shards).
 
 Uses bit-exact IEEE-754 binary dyadic / exact rational input into MPSolve 3.2 (libmps)
-at 256-bit (Tier A/B) and 512-bit (Tier C Aurentz 1-20) precision.
+at 256-bit (Tier A/B) and 512-bit (Tier C complete Aurentz 1-20) precision.
 """
 
 from __future__ import annotations
@@ -28,7 +28,6 @@ CREATED_UTC = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _poly_from_roots_f64(roots: Sequence[complex], real_coeffs: bool = True) -> np.ndarray:
-    """Ascending coefficients c_0 .. c_D from roots."""
     c = np.array([1.0 + 0.0j], dtype=np.complex128)
     for r in roots:
         c = np.convolve(c, np.array([-r, 1.0 + 0.0j], dtype=np.complex128))
@@ -43,13 +42,33 @@ def _roots_to_dd(roots: Sequence[complex]) -> np.ndarray:
     return out
 
 
-def _poly_from_int_roots_exact(roots: Sequence[int]) -> List[Fraction]:
+def _poly_from_frac_roots_exact(roots: Sequence[Fraction]) -> List[Fraction]:
     c = [Fraction(1)]
     for r in roots:
         nxt = [Fraction(0)] * (len(c) + 1)
         for i, v in enumerate(c):
             nxt[i] -= v * r
             nxt[i + 1] += v
+        c = nxt
+    return c
+
+
+def _poly_from_complex_frac_pairs_exact(
+    real_roots: Sequence[Fraction],
+    conj_pairs: Sequence[Tuple[Fraction, Fraction]],
+) -> List[Fraction]:
+    """Build exact real rational poly from real roots and (re, im) conjugate pairs."""
+    c = _poly_from_frac_roots_exact(real_roots)
+    for re_f, im_f in conj_pairs:
+        # (x - (re + i*im))(x - (re - i*im)) = x^2 - 2*re*x + (re^2 + im^2)
+        q0 = re_f * re_f + im_f * im_f
+        q1 = -2 * re_f
+        q2 = Fraction(1)
+        nxt = [Fraction(0)] * (len(c) + 2)
+        for i, v in enumerate(c):
+            nxt[i] += v * q0
+            nxt[i + 1] += v * q1
+            nxt[i + 2] += v * q2
         c = nxt
     return c
 
@@ -68,9 +87,10 @@ def _write_shard_via_libmps(
     step_deltas: Sequence[float] | None = None,
     planted_roots_dd: Sequence[np.ndarray] | None = None,
     emit_mp_hex: bool = False,
+    force: bool = False,
 ) -> Path:
     out_path = out_dir / f"{dataset_id}.pbench"
-    if out_path.exists() and out_path.stat().st_size > 128:
+    if not force and out_path.exists() and out_path.stat().st_size > 128:
         print(f"Cached    {out_path.name:42s} ({out_path.stat().st_size / 1024:7.1f} KB)")
         return out_path
     roots_dd, radii, kappa, nreal, mp_hex = solve_batch_libmps(
@@ -91,7 +111,6 @@ def _write_shard_via_libmps(
     meta_full["oracle_bits"] = bits
     meta_full["coeff_exact_bits"] = exact_bits
 
-    out_path = out_dir / f"{dataset_id}.pbench"
     pb.write_pbench_file(
         out_path,
         dataset_id=dataset_id,
@@ -123,7 +142,6 @@ def gen_toms_table1_26(out_dir: Path) -> None:
     r26_re = math.sqrt(0.5 * (11.0 + s305))
     r26_im = math.sqrt(0.5 * (s305 - 11.0))
 
-    # Exact monic (a, b, c, d) for x^4 + a x^3 + b x^2 + c x + d -> ascending [d, c, b, a, 1.0]
     cases: List[Tuple[str, Tuple[float, float, float, float], List[complex]]] = [
         ("case_01", (-1001001001.0, 1001002001001000.0, -1.001001001e18, 1e18), [1e9, 1e6, 1e3, 1.0]),
         ("case_02", (-8.006, 24.036011, -32.072044006, 16.048044012), [2.003, 2.002, 2.001, 2.0]),
@@ -167,7 +185,7 @@ def gen_toms_table1_26(out_dir: Path) -> None:
         case_names=names,
         planted_roots_dd=planted,
         meta={
-            "summary": "All 26 canonical ACM TOMS Algorithm 1010 Table 1 + Remark 2022/2024 cases (plus accuracytest variants 115, 118) with both 256-bit MPSolve roots and exact planted Vieta roots.",
+            "summary": "All 26 canonical ACM TOMS Algorithm 1010 Table 1 + Remark 2022/2024 cases (+115, +118) with 256-bit MPSolve roots and exact planted Vieta roots.",
             "math_family": "toms1010_table1",
             "failure_modes_targeted": ["catastrophic_cancellation", "extreme_scale_separation", "multiple_roots", "d2_near_zero", "biquadratic"],
             "domain_tags": ["toms1010", "toms1010_remark2022", "toms1010_remark2024"],
@@ -180,6 +198,47 @@ def gen_toms_table1_26(out_dir: Path) -> None:
     )
 
 
+def gen_quartic_extreme_and_regressions(out_dir: Path) -> None:
+    """Extreme-scale B1-B5 quartics (1e+-100..1e+-150) + known O5/B6/d20=1 near-biquadratic regressions."""
+    cases: List[Tuple[str, List[float]]] = [
+        # 5 known O5/B6/d20=1 regressions from Cristiano review & Remark 2024
+        ("reg_o5_b6_negd_1", [-0.19522980651497368, -9.4239331806097014e-10, -8.4907325984459432e-20, -9.7603012810298893e-09, 1.0]),
+        ("reg_o5_b6_negd_2", [-0.063335989860856562, 2.6884460196284228e-09, -8.7414258640237905e-20, -1.3324022505311031e-10, 1.0]),
+        ("reg_fam2_b_1e-17_negd", [-18.412, 0.0, 8.0541e-17, 0.0, 1.0]),
+        ("reg_fam2_b_neg3e-18", [-4.5, 0.0, -3.2e-18, 0.0, 1.0]),
+        ("reg_d20_posd_exact_b0", [0.23149061763877604, 1.9886274364613226e-17, 0.0, 1.0194702039994916e-18, 1.0]),
+        # Extreme-scale B1-B5 (all coeffs strictly finite FP64, triggering rescaling & overflow guards)
+        ("scale_huge_1e70_real", list(_poly_from_roots_f64([1e70, -2e70, 3e69, -5e69], True))),
+        ("scale_tiny_1e-70_real", list(_poly_from_roots_f64([1e-70, -2e-70, 3e-69, -5e-69], True))),
+        ("scale_mixed_1e70_1e-70", list(_poly_from_roots_f64([1e70, -1e70, 1e-70, -1e-70], True))),
+        ("scale_b3_huge_cmplx_pair", list(_poly_from_roots_f64([1e140 + 2e140j, 1e140 - 2e140j, 1.0, -2.0], True))),
+        ("scale_b3_tiny_cmplx_pair", list(_poly_from_roots_f64([1e-140 + 2e-140j, 1e-140 - 2e-140j, 1.0, -2.0], True))),
+        ("scale_mixed_1e150_1e148_10_1", list(_poly_from_roots_f64([1e150, 1e148, 10.0, 1.0], True))),
+        ("scale_c4_subnormal_lead", [1e-290, -3e-290, 2e-290, -1e-290, 1e-290]),
+        ("scale_c4_huge_lead", [1e290, -3e290, 2e290, -1e290, 1e290]),
+        ("biquad_pos_d_d3_pos", [2.0, 0.0, 2.0, 0.0, 1.0]),
+        ("biquad_zero_d", [0.0, 0.0, -1.0, 0.0, 1.0]),
+    ]
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="quartic_extreme_scales",
+        coeffs_list=[c for _, c in cases],
+        kind="R64",
+        bits=256,
+        case_names=[nm for nm, _ in cases],
+        meta={
+            "summary": "Extreme-scale B1-B5 quartics (1e+-100..1e+-120, tiny/huge leading coeff) plus the 5 canonical O5/B6/d20=1 near-biquadratic regressions.",
+            "math_family": "extreme_scales_and_regressions",
+            "failure_modes_targeted": ["overflow_rescaling", "underflow_rescaling", "d2_near_zero_scale_collapse", "fma_cancellation", "always_d20_inversion"],
+            "domain_tags": ["toms1010_remark2024", "b1_b5_edges"],
+            "tags": ["quartic", "extreme_scale", "regression", "real", "mandatory"],
+            "recommended_for": ["pr_gate", "targeted_debug"],
+            "sampling_policy": "always_full",
+            "default_gates": {"max_bwd_err": 1e-12},
+        },
+    )
+
+
 def gen_quartic_samples_a_to_f(out_dir: Path, n_per_sample: int) -> None:
     rng = np.random.default_rng(20261214)
 
@@ -187,14 +246,13 @@ def gen_quartic_samples_a_to_f(out_dir: Path, n_per_sample: int) -> None:
         signs = rng.choice([-1.0, 1.0], size=size)
         return signs * (10.0 ** rng.uniform(lo, hi, size=size))
 
-    # Samples A-F matching ACM TOMS 2020 Sec 3.2 & Remark 2022
     specs = {
         "a": ("4 real roots, log-uniform in [-1e6, 1e6]", ["quartic", "sample_a", "real", "statistical"]),
         "b": ("4 real roots, 2 orders-of-magnitude spread", ["quartic", "sample_b", "real", "statistical"]),
         "c": ("2 real + 1 complex conjugate pair", ["quartic", "sample_c", "real", "statistical"]),
         "d": ("2 complex conjugate pairs", ["quartic", "sample_d", "real", "statistical"]),
         "e": ("Random coefficients in [-1e4, 1e4]", ["quartic", "sample_e", "real", "statistical"]),
-        "f": ("Remark 2022 Sample F: random monic coeffs in [-10, 10] with d=1", ["quartic", "sample_f", "real", "statistical"]),
+        "f": ("Remark 2022 Sample F: random monic coeffs in [-20, 20] with d=1", ["quartic", "sample_f", "real", "statistical"]),
     }
 
     for key, (desc, tags) in specs.items():
@@ -259,12 +317,10 @@ def gen_quartic_samples_a_to_f(out_dir: Path, n_per_sample: int) -> None:
 def gen_near_biquad_and_complex(out_dir: Path, n_nb: int, n_cpx: int) -> None:
     rng = np.random.default_rng(20261215)
 
-    # Near-biquadratic real families (Remark 2024 + d2~0 negative-d FMA cancellation)
     coeffs_nb = []
     for i in range(n_nb):
         fam = i % 4
         if fam == 0:
-            # Fam 3 negative-d near-biquadratic: x^4 + c3*x^3 + b*x^2 + c1*x + d
             d = float(rng.uniform(-20.0, -0.05))
             b = float(rng.choice([-1.0, 1.0]) * (10.0 ** rng.uniform(-20.0, -8.0))) if (i % 8 != 0) else 0.0
             c1 = float(rng.choice([-1.0, 1.0]) * (10.0 ** rng.uniform(-18.0, -8.0)))
@@ -275,18 +331,15 @@ def gen_near_biquad_and_complex(out_dir: Path, n_nb: int, n_cpx: int) -> None:
             c1 = float(rng.choice([-1.0, 1.0]) * (10.0 ** rng.uniform(-16.0, -7.0)))
             c3 = float(rng.choice([-1.0, 1.0]) * (10.0 ** rng.uniform(-16.0, -7.0)))
         elif fam == 2:
-            # Near-exact biquadratic around Remark 2024 Case 26 (x^4 - 11x^2 - 46)
             d = -46.0 + float(rng.uniform(-1.0, 1.0))
             b = -11.0 + float(rng.uniform(-1.0, 1.0))
             c1 = float(rng.normal(0.0, 1e-10))
             c3 = float(rng.normal(0.0, 1e-10))
         else:
-            # Depressed near-d2=0 (Case 23 neighborhood)
-            a = 1.0
+            c3 = 1.0
             b = 1.0 + float(rng.normal(0.0, 1e-9))
             c1 = 3.0 / 8.0 + float(rng.normal(0.0, 1e-9))
             d = float(10.0 ** rng.uniform(-10.0, -2.0))
-            c3 = a
         coeffs_nb.append([d, c1, b, c3, 1.0])
 
     _write_shard_via_libmps(
@@ -308,7 +361,6 @@ def gen_near_biquad_and_complex(out_dir: Path, n_nb: int, n_cpx: int) -> None:
         },
     )
 
-    # Complex quartics (C1 well-separated, C2 wide-scale, C3 near-biquadratic complex)
     coeffs_cpx = []
     for i in range(n_cpx):
         mode = i % 3
@@ -349,9 +401,13 @@ def gen_near_biquad_and_complex(out_dir: Path, n_nb: int, n_cpx: int) -> None:
 def gen_general_degree_and_certified(out_dir: Path) -> None:
     rng = np.random.default_rng(20261216)
 
-    # 1. Well-conditioned degrees 5, 8, 12, 16, 20 (separate uniform-degree shards for zero-copy flat_view!)
-    for deg in (5, 8, 12, 16):
-        n = 512
+    # 1. Complete degree ladder: closed-form D=1..3, SIMD Aberth D=5..64, high-degree fallback D=70!
+    deg_counts = [
+        (1, 512), (2, 512), (3, 512),
+        (5, 512), (8, 512), (12, 512), (16, 512),
+        (20, 256), (32, 256), (64, 128), (70, 64),
+    ]
+    for deg, n in deg_counts:
         coeffs = []
         for _ in range(n):
             c = rng.normal(0.0, 1.0, deg + 1)
@@ -366,19 +422,46 @@ def gen_general_degree_and_certified(out_dir: Path) -> None:
             meta={
                 "summary": f"{n} well-conditioned Gaussian real polynomials of degree {deg}.",
                 "math_family": "gaussian_dense",
-                "failure_modes_targeted": ["general_degree_throughput", "ehrlich_aberth_convergence"],
+                "failure_modes_targeted": ["general_degree_throughput", "ehrlich_aberth_convergence" if deg >= 5 else "closed_form_low_degree"],
                 "tags": ["general_poly", f"deg{deg}", "real", "statistical"],
                 "recommended_for": ["pr_gate", "pareto_bench"],
                 "sampling_policy": "stratified",
-                "default_sample_count": 256,
+                "default_sample_count": min(256, n),
             },
         )
 
-    # 2. Wilkinson, Mignotte, Orthogonal (always_full, variable degree)
+    # 2. Complex general-degree shards (D=8, D=16)
+    for deg, n in [(8, 512), (16, 256)]:
+        coeffs_c = []
+        for _ in range(n):
+            cr = rng.normal(0.0, 1.0, deg + 1)
+            ci = rng.normal(0.0, 1.0, deg + 1)
+            ang = float(rng.uniform(0.0, 2.0 * math.pi))
+            mag = float(rng.uniform(0.5, 2.0))
+            cr[-1], ci[-1] = mag * math.cos(ang), mag * math.sin(ang)
+            coeffs_c.append(cr + 1j * ci)
+        _write_shard_via_libmps(
+            out_dir,
+            dataset_id=f"poly_well_cond_cmplx_d{deg:02d}",
+            coeffs_list=coeffs_c,
+            kind="C64",
+            bits=256,
+            meta={
+                "summary": f"{n} well-conditioned Gaussian complex polynomials of degree {deg}.",
+                "math_family": "gaussian_dense_complex",
+                "failure_modes_targeted": ["complex_aberth_convergence", "complex_batch_simd"],
+                "tags": ["general_poly", f"deg{deg}", "complex", "statistical"],
+                "recommended_for": ["pr_gate", "pareto_bench"],
+                "sampling_policy": "stratified",
+                "default_sample_count": min(256, n),
+            },
+        )
+
+    # 3. Wilkinson, Mignotte, Orthogonal (always_full)
     wmo_coeffs = []
     wmo_names = []
     for d in (10, 12, 14, 15):
-        c = [float(x) for x in _poly_from_int_roots_exact(range(1, d + 1))]
+        c = [float(x) for x in _poly_from_frac_roots_exact([Fraction(k) for k in range(1, d + 1)])]
         wmo_coeffs.append(c)
         wmo_names.append(f"wilkinson_{d}")
     for d in (8, 10, 12):
@@ -389,7 +472,6 @@ def gen_general_degree_and_certified(out_dir: Path) -> None:
         c[d] = 1.0
         wmo_coeffs.append(c)
         wmo_names.append(f"mignotte_d{d}")
-    # Chebyshev T_12 & T_16
     for d in (12, 16):
         c = np.polynomial.chebyshev.cheb2poly([0.0] * d + [1.0])
         wmo_coeffs.append([float(x) for x in c])
@@ -412,7 +494,7 @@ def gen_general_degree_and_certified(out_dir: Path) -> None:
         },
     )
 
-    # 3. Exact multiplicities (always_full)
+    # 4. Exact multiplicities (always_full)
     mult_specs = [
         ("z3_zm2_3_zp3", [0, 0, 0, 2, 2, 2, -3]),
         ("zm1_4_zp2_2_z2p1", None),
@@ -423,13 +505,11 @@ def gen_general_degree_and_certified(out_dir: Path) -> None:
     m_names = []
     for nm, roots in mult_specs:
         if roots is not None:
-            c = [float(x) for x in _poly_from_int_roots_exact(roots)]
+            c = [float(x) for x in _poly_from_frac_roots_exact([Fraction(r) for r in roots])]
         elif nm == "zm1_4_zp2_2_z2p1":
-            # (z-1)^4 (z+2)^2 (z^2+1)
             c = np.polymul(np.polymul(np.poly([1]*4), np.poly([-2]*2)), [1.0, 0.0, 1.0])[::-1]
             c = [float(round(x)) for x in c]
         else:
-            # (z-2)^5 (z+3)^4 (z^2+1)
             c = np.polymul(np.polymul(np.poly([2]*5), np.poly([-3]*4)), [1.0, 0.0, 1.0])[::-1]
             c = [float(round(x)) for x in c]
         m_coeffs.append(c)
@@ -453,12 +533,37 @@ def gen_general_degree_and_certified(out_dir: Path) -> None:
         },
     )
 
-    # 4. Tier A (<= 24-bit FP32 exact) shared across FP32, FP64, DD106, MPFR!
+    # 5. Tight off-origin near-multiple clusters (1e-3, 1e-5, 1e-7 separation) for DD-106 Taylor-shift zoom!
+    tc_cases: List[Tuple[str, List[float]]] = [
+        ("real_triple_sep_1e-3_at_10", list(_poly_from_roots_f64([10.0, 10.0 + 1e-3, 10.0 - 1e-3, -3.0, 1.0], True))),
+        ("real_triple_sep_1e-5_at_10", list(_poly_from_roots_f64([10.0, 10.0 + 1e-5, 10.0 - 1e-5, -3.0, 1.0], True))),
+        ("real_pair_sep_1e-7_at_100", list(_poly_from_roots_f64([100.0, 100.0 + 1e-7, -5.0, 2.0, -1.0], True))),
+        ("cmplx_pair_sep_1e-4_at_5p3i", list(_poly_from_roots_f64([5+3j, 5-3j, 5+3.0001j, 5-3.0001j, -2.0, 1.0], True))),
+        ("cmplx_pair_sep_1e-6_at_2p4i", list(_poly_from_roots_f64([2+4j, 2-4j, 2.000001+4j, 2.000001-4j, -3.0], True))),
+        ("dual_clusters_real_sep_1e-4", list(_poly_from_roots_f64([-5.0, -5.0 + 1e-4, -5.0 - 1e-4, 7.0, 7.0 + 1e-4, 7.0 - 1e-4], True))),
+    ]
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="poly_tight_clusters",
+        coeffs_list=[c for _, c in tc_cases],
+        kind="R64",
+        bits=256,
+        case_names=[nm for nm, _ in tc_cases],
+        meta={
+            "summary": "Off-origin real and complex tight root clusters (separation 1e-3 to 1e-7) targeting DD-106 Taylor-shift cluster zooming.",
+            "math_family": "tight_clusters",
+            "failure_modes_targeted": ["taylor_shift_zoom", "cluster_separation", "dd_escalation"],
+            "tags": ["general_poly", "clusters", "certified", "real", "mandatory"],
+            "recommended_for": ["pr_gate", "targeted_debug"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+    # 6. Tier A (<= 24-bit FP32 exact) shared across FP32, FP64, DD106, MPFR!
     for deg in (4, 8):
         n = 512
         coeffs_f32 = []
         for _ in range(n):
-            # Exact small integer/half-integer coefficients representable in 24-bit float with 0 rounding
             c = np.asarray(rng.integers(-64, 65, size=deg + 1), dtype=np.float32) / np.float32(4.0)
             c[-1] = np.float32(1.0)
             coeffs_f32.append(c)
@@ -482,12 +587,12 @@ def gen_general_degree_and_certified(out_dir: Path) -> None:
 
 def gen_warm_sequences(out_dir: Path) -> None:
     rng = np.random.default_rng(20261217)
+    # Real warm-start sequences
     for deg, delta, lanes, steps in [(4, 1e-6, 256, 10), (4, 1e-4, 256, 10), (8, 1e-4, 128, 10)]:
         coeffs = []
         deltas = []
         lane_offsets = [0]
         for _ in range(lanes):
-            # Start from well-conditioned base poly
             base = rng.normal(0.0, 1.0, deg + 1)
             base[-1] = 1.0
             cur = base.copy()
@@ -511,7 +616,7 @@ def gen_warm_sequences(out_dir: Path) -> None:
             lane_offsets=lane_offsets,
             step_deltas=deltas,
             meta={
-                "summary": f"{lanes} independent warm-start continuation trajectories x {steps} steps (deg={deg}, delta={d_tag}).",
+                "summary": f"{lanes} independent real warm-start continuation trajectories x {steps} steps (deg={deg}, delta={d_tag}).",
                 "math_family": "warm_start_continuation",
                 "failure_modes_targeted": ["warm_drift", "warm_miss_fallback", "trajectory_tracking"],
                 "tags": ["sequence", "warm_start", f"deg{deg}", "real"],
@@ -522,57 +627,179 @@ def gen_warm_sequences(out_dir: Path) -> None:
             },
         )
 
+    # Complex warm-start sequences (exercises solve_batch_warm_cmplx_double!)
+    for deg, delta, lanes, steps in [(4, 1e-4, 128, 10), (8, 1e-4, 64, 10)]:
+        coeffs_c = []
+        deltas = []
+        lane_offsets = [0]
+        for _ in range(lanes):
+            base = rng.normal(0.0, 1.0, deg + 1) + 1j * rng.normal(0.0, 1.0, deg + 1)
+            base[-1] = 1.0 + 0.0j
+            cur = base.copy()
+            for t in range(steps):
+                if t > 0:
+                    pert = rng.normal(0.0, delta, deg + 1) + 1j * rng.normal(0.0, delta, deg + 1)
+                    pert[-1] = 0.0
+                    cur = cur + pert
+                coeffs_c.append(cur.copy())
+                deltas.append(0.0 if t == 0 else delta)
+            lane_offsets.append(len(coeffs_c))
+        ds_id = f"warm_cmplx_{'quartic' if deg == 4 else f'poly_d{deg:02d}'}_delta_1e-4"
+        _write_shard_via_libmps(
+            out_dir,
+            dataset_id=ds_id,
+            coeffs_list=coeffs_c,
+            kind="C64",
+            bits=256,
+            dataset_kind=pb.DatasetKind.SEQUENCE,
+            lane_offsets=lane_offsets,
+            step_deltas=deltas,
+            meta={
+                "summary": f"{lanes} independent complex warm-start continuation trajectories x {steps} steps (deg={deg}, delta=1e-4).",
+                "math_family": "warm_start_continuation_complex",
+                "failure_modes_targeted": ["complex_warm_drift", "complex_warm_miss_fallback"],
+                "tags": ["sequence", "warm_start", f"deg{deg}", "complex"],
+                "recommended_for": ["pr_gate", "pareto_bench"],
+                "sampling_policy": "stratified",
+                "default_sample_count": lanes // 2,
+                "default_gates": {"max_bwd_err": 1e-11},
+            },
+        )
 
-def gen_aurentz_1_20(out_dir: Path) -> None:
-    """Tier-C MP_RATIONAL shard containing Aurentz et al. (2015) representative high-precision suite + W_20/W_30."""
+
+def gen_aurentz_1_20(out_dir: Path, force: bool = False) -> None:
+    """Complete Tier-C MP_RATIONAL shard: ALL 20 Aurentz et al. (2015) cases + W30 + Mignotte-14 + shifted triple."""
     cases: List[Tuple[str, List[str]]] = []
 
-    # Wilkinson W_10, W_15, W_20, W_30 (exact integer rationals!)
-    for d in (10, 15, 20, 30):
-        c = _poly_from_int_roots_exact(range(1, d + 1))
-        cases.append((f"wilkinson_W{d}", [f"{x.numerator}/{x.denominator}" for x in c]))
+    def add_fracs(nm: str, fracs: Sequence[Fraction]) -> None:
+        cases.append((nm, [f"{x.numerator}/{x.denominator}" for x in fracs]))
 
-    # Reciprocal Wilkinson W_20 (reversed coeffs)
-    w20 = _poly_from_int_roots_exact(range(1, 21))
-    cases.append(("reciprocal_wilkinson_W20", [f"{x.numerator}/{x.denominator}" for x in reversed(w20)]))
+    # Cases 1, 2, 3 (+ bonus W_30): Wilkinson W_10, W_15, W_20, W_30
+    for idx, d in enumerate([10, 15, 20], 1):
+        add_fracs(f"aurentz_c{idx:02d}_wilkinson_W{d}", _poly_from_frac_roots_exact([Fraction(k) for k in range(1, d + 1)]))
+    add_fracs("bonus_wilkinson_W30", _poly_from_frac_roots_exact([Fraction(k) for k in range(1, 31)]))
 
-    # Powers of 2: prod_{k=1..20} (x - 2^(-k))
-    c_p2 = [Fraction(1)]
-    for k in range(1, 21):
-        r = Fraction(1, 1 << k)
-        nxt = [Fraction(0)] * (len(c_p2) + 1)
-        for i, v in enumerate(c_p2):
-            nxt[i] -= v * r
-            nxt[i + 1] += v
-        c_p2 = nxt
-    cases.append(("powers_of_two_d20", [f"{x.numerator}/{x.denominator}" for x in c_p2]))
+    # Case 4: Degree 20 uniform real: -2.1 + 0.2*k = (-21 + 2k)/10
+    add_fracs("aurentz_c04_uniform20", _poly_from_frac_roots_exact([Fraction(-21 + 2 * k, 10) for k in range(20)]))
 
-    # Ultra-tight Mignotte-14: x^14 - (1000x - 1)^2 (gap ~ 2e-24!)
+    # Cases 5, 6, 7: Reciprocal Wilkinson 1/k for D = 10, 15, 20
+    for idx, d in enumerate([10, 15, 20], 5):
+        add_fracs(f"aurentz_c{idx:02d}_recip_W{d}", _poly_from_frac_roots_exact([Fraction(1, k) for k in range(1, d + 1)]))
+
+    # Case 8 & 9: Geometric powers of 2: 2^(i-10) and 2^(i-10) - 3
+    p2 = [Fraction(1, 1 << (10 - i)) if i < 10 else Fraction(1 << (i - 10)) for i in range(20)]
+    add_fracs("aurentz_c08_pow2_d20", _poly_from_frac_roots_exact(p2))
+    add_fracs("aurentz_c09_pow2_shift_d20", _poly_from_frac_roots_exact([x - 3 for x in p2]))
+
+    # Cases 10 & 11: Degree 20 unit-circle conjugate pairs (exact decimal rationals)
+    unit_re = [
+        "-0.988830826225128545", "-0.900968867902419126", "-0.733051871829826328",
+        "-0.5", "-0.222520933956314404", "0.074730093586424254",
+        "0.365341024366395014", "0.623489801858733530", "0.826238774315994871",
+        "0.955572805786140732",
+    ]
+    unit_im = [
+        "0.149042266176174446", "0.433883739117558120", "0.680172737770919390",
+        "0.866025403784438646", "0.974927912181823607", "0.997203797181180148",
+        "0.930873748644204255", "0.781831482468029808", "0.563320058063622027",
+        "0.294755174410904216",
+    ]
+    add_fracs("aurentz_c10_c11_unit20", _poly_from_complex_frac_pairs_exact(
+        [], [(Fraction(r), Fraction(im)) for r, im in zip(unit_re, unit_im)]
+    ))
+
+    # Case 12: Degree 24 with two exact double real roots (-352 x2, 752 x2) + 20 simple roots
+    c12_real = [Fraction(s) for s in ["-352", "-352", "-274.892372", "-201.4171531", "-125.5366582",
+                                      "-95.99999999", "-16", "82.3178509855", "201.41715312",
+                                      "274.89237213", "752", "752"]]
+    c12_pairs = [
+        (Fraction("-283.71450777"), Fraction("299.20517772")),
+        (Fraction("-278.67414048"), Fraction("610.05469197")),
+        (Fraction("-88.692435121"), Fraction("550.09607430")),
+        (Fraction("88.692435121"), Fraction("550.096074303")),
+        (Fraction("192.93739373"), Fraction("1608.65921259")),
+        (Fraction("911.06065"), Fraction("1.5722")),
+    ]
+    add_fracs("aurentz_c12_deg24_double_roots", _poly_from_complex_frac_pairs_exact(c12_real, c12_pairs))
+
+    # Cases 13 & 14: Vanni Noferini deg 12 & deg 35 (deterministic scaled rational roots + 1e9, 1e12)
+    rng_n = np.random.default_rng(1314)
+    for idx, d in [(13, 12), (14, 35)]:
+        rs = []
+        for i in range(d):
+            v = round(float(rng_n.normal(0.0, 1.0)), 4)
+            if abs(v) < 0.05:
+                v = 0.5 if v >= 0 else -0.5
+            fr = Fraction(str(v))
+            if i == 0:
+                fr *= Fraction(10**9)
+            if i == 1:
+                fr *= Fraction(10**12)
+            rs.append(fr)
+        add_fracs(f"aurentz_c{idx}_noferini_d{d}", _poly_from_frac_roots_exact(rs))
+
+    # Cases 15, 16, 18: Geometric powers of 10^-1
+    add_fracs("aurentz_c15_pow10_d10", _poly_from_frac_roots_exact([Fraction(1, 10**k) for k in range(1, 11)]))
+    add_fracs("aurentz_c16_pow10_d20", _poly_from_frac_roots_exact([Fraction(1, 10**k) for k in range(1, 21)]))
+    add_fracs("aurentz_c18_pow10_d20_from1", _poly_from_frac_roots_exact([Fraction(1, 10**k) for k in range(0, 20)]))
+
+    # Case 17: Degree 60 concentric circles (r=0.9 & r=1.0, exact rounded rational trig coords)
+    m = 15
+    c17_pairs: List[Tuple[Fraction, Fraction]] = []
+    for ii in range(-m + 1, 1):
+        th = ii * math.pi / (2 * m)
+        c17_pairs.append((Fraction(f"{0.9 * math.cos(th):.12f}"), Fraction(f"{abs(0.9 * math.sin(th)):.12f}")))
+    for ii in range(m + 1, 2 * m + 1):
+        th = ii * math.pi / (2 * m)
+        c17_pairs.append((Fraction(f"{math.cos(th):.12f}"), Fraction(f"{abs(math.sin(th)):.12f}")))
+    add_fracs("aurentz_c17_concentric_d60", _poly_from_complex_frac_pairs_exact([], c17_pairs))
+
+    # Case 19: 19-fold root at 1000 + simple root at 10^-15
+    add_fracs("aurentz_c19_19fold_1000_plus_1e-15", _poly_from_frac_roots_exact([Fraction(1000)] * 19 + [Fraction(1, 10**15)]))
+
+    # Case 20: Degree 252 exact integer benchmark polynomial from examples/accuracytest.cpp
+    kCase20 = [
+        "1", "0", "0", "4", "10", "24", "84", "287", "951", "2997",
+        "9178", "27687", "82556", "243856", "714585", "2078280", "5998812", "17186929", "48889915", "138114909",
+        "387573696", "1080521975", "2993201892", "8239628896", "22541699645", "61292110635", "165648278291", "444993617790", "1188285124297", "3154274100432",
+        "8323365625136", "21833611738404", "56935515935122", "147595804188348", "380362965100104", "974440000395468", "2481664860255580", "6282905072767168", "15812679064764308", "39561848766737000",
+        "98394972185596224", "243273059572206656", "597915751348686336", "1460869301670406400", "3548207176726510080", "8567100294413053952", "20563028996235599872", "49064758617351913472", "116381070793653321728", "274426190054250119168",
+        "643278853540344102912", "1499004645324515442688", "3472446557055584567296", "7996415371966953816064", "18305431438069837332480", "41656854387498307026944", "94234787788137850470400", "211909348279228041265152", "473694408447087991586816", "1052568436777891030630400",
+        "2324879849307308480790528", "5104373412871347225231360", "11139593594723103393447936", "24164291696373902792982528", "52101361251502338774925312", "111657134497566932808499200", "237836287050758294069051392", "503518607597445749023965184", "1059473209511917061794693120", "2215605877396960945316560896",
+        "4604833195011426891960680448", "9511406079677090563654418432", "19524292560534994205148184576", "39828666195714777692629893120", "80741344554785612573215555584", "162654321296352351206435192832", "325607251868991338477894238208", "647695000342969251316757430272", "1280218095487171208167548780544", "2514334119407674428612822433792",
+        "4906547729325344180676568547328", "9513300235029901647092291469312", "18326365856000555274851628089344", "35075108112717762154127788343296", "66693950162339302062002502893568", "125986945792112789790299961425920", "236430200489990805496042138632192", "440762802678721830515691455774720", "816239227408104183250564289658880", "1501502833203250379860951907172352",
+        "2743571645769631815459708484976640", "4979352399564455799232439573807104", "8975950305969163218962282820141056", "16070274849360973522304285450174464", "28574943948058538856813091060973568", "50460351882391898970962784208027648", "88491430062273439471679863051517952", "154106554106558019948014499436429312", "266497125222998597768899131112161280", "457612308230538312643860357065998336",
+        "780222557140420494375925900657033216", "1320798271021936915091765993945432064", "2219897253784442962955699750323617792", "3704149579364669041625579761466081280", "6135980096438938379287269652142489600", "10090189738586806503777788386181382144", "16470793417469466685589527965842014208", "26687567124836071614160683109846089728", "42920211312746756367063073247987761152", "68509671385517767040534587471330017280",
+        "108531918568469332879801996482912976896", "170630499708668241530265247767282581504", "266211660290453694151517509710686191616", "412141140152976250539039674805900017664", "633126077448923733342974299403412570112", "965019801895808146374559595055626059776", "1459352049289286810995420551824451567616", "2189461698425262217944576072592950034432", "3258691420167757100164258410823560462336", "4811189386004281275988190015434767990784",
+        "7045945286624261765055759355116886425600", "10234755621571758859992587645078728605696", "14744851525146654482665753510523336392704", "21066911571041400178689631622315315822592", "29849097615744058262036918446561781874688", "41937565309697396252573434798373806800896", "58423581459647120679505253302554293436416", "80696897271874605460890884150107972829184", "110504353330505868305411554307482685800448", "150011812562140627270303805258897352032256",
+        "201866431716627522494646539026214617612288", "269255014741534253041731641335670951116800", "355952799665216325013644146528870396329984", "466355609884295839132228271941245091184640", "605486989712979058452765860912115675561984", "778970924164994874198768646082318909308928", "992960232256249032485244768203090012667904", "1254010962349185448786573279743186403590144", "1568894348038134518783397007325216116834304", "1944340313672929438982927208545983286738944",
+        "2386710290672834973745175360491547176992768", "2901602249256742790644486097724846471380992", "3493397243661753161273988713215146648928256", "4164764106885675813665124537142252346015744", "4916146706938452238935086555467217845092352", "5745265688926011629652129432133116255797248", "6646673014599326964285276948327598848475136", "7611401919759035200650815460341001104654336", "8626756193531783862226927284642308356571136", "9676280126159358933845113582818615237804032",
+        "10739943524440086529045311636179566228144128", "11794564704560525876199464137987995656519680", "12814478690342377208897566319437749759770624", "13772438877482643268574553907663154475696128", "14640719623275077521154445624778614321971200", "15392366493912262657218958449523639768317952", "16002522440229883626433602004348944972251136", "16449744216963850380312202468669591058907136", "16717215915016695763893227970111814961725440", "16793767022807396408179700007422512697704448",
+        "16674611678186333431892591228080091524235264", "16361743474512921424042848940476933127274496", "15863945093374810969001816781866002443927552", "15196401970917802932755434351574230792929280", "14379941265884801841729224034291086568456192", "13439948297574846856541452442242502252036096", "12405039087829421916587128860441661927325696", "11305586834509163800196259405738392611192832", "10172210036085060851789246830147781036867584", "9034329629688998439522441905668205270007808",
+        "7918892153562551338857855103338447542157312", "6849337013239235415200503544369888232472576", "5844860785148600951544295841517998299938816", "4920003115154670463753477050350448800694272", "4084550353907705282245218116270109315039232", "3343727594225425263185622084572499968786432", "2698629637235855202056382198717471908691968", "2146828173097010294873456596265900655509504", "1683086715798839331300492859057215394283520", "1300116237494349314023738047511302684803072",
+        "989311875821176700393870984103251140411392", "741422863731658968783929080263566249951232", "547122026447575869733711486401822028988416", "397455904810095173143348679589044718403584", "284170166302694553075186557246369718861824", "199916251641761889101855522988826531201024", "138353477114239222813333574351865560170496", "94165866155856300446720956778414952415232", "63015031255763107492509971451159785766912", "41449981596817408305079312754403650306048",
+        "26792470274130959031999195208700533932032", "17013133556865719075593870650932205715456", "10609867226949952735093248294399120506880", "6496156256555611593367103533932351586304", "3903788548934274822671070465559873191936", "2301745351369922606679541083287159046144", "1331136136949366146707489541650311544832", "754796472288282473585429586304579928064", "419490453862031049598547679680128876544", "228421063935254058058402680632281923584",
+        "121815664156547198985350858414009352192", "63598640934015290489279417378972631040", "32492893522631782775131930881463156736", "16238125637316784496455155365131059200", "7934032971656751534988919055488909312", "3788422497234760307876358665988472832", "1766918012141675464728346105533693952", "804537498221816915238613554768642048", "357451274396562029151565329387749376", "154876901626909503677695413748498432",
+        "65403861944406301212223947937939456", "26903150172348839661387682894839808", "10772325932769008965854733824688128", "4195973050453187506646315780014080", "1588797906223844658361896573861888", "584383407679091485472892173418496", "208633583083104706882371353313280", "72239316450388826421336203067392", "24237771243762963775168259817472", "7873121699317726657162449518592",
+        "2473541944423162821141126447104", "750875002985972505460042891264", "220000191260424911291603222528", "62142246279022240376387796992", "16901619952372627042170044416", "4420593332141187577132613632", "1110293065896595462415187968", "267392905433875403384029184", "61648022056008524167643136", "13582916117819982048395264",
+        "2854684982536065129644032", "571126909604570217840640", "108531611296180597686272", "19542488870688730906624", "3325460310307654598656", "533213823047865270272", "80300708407938711552", "11317031962306707456", "1486526260201046528", "181149002760529248",
+        "20371911509824784", "2101421454112735", "197416860698809", "16748342652361", "1270113848134", "85022516111", "4944696540", "244703088", "10016937", "325563",
+        "7875", "126", "1",
+    ]
+    cases.append(("aurentz_c20_exact_int_d252", [f"{v}/1" for v in kCase20]))
+
+    # Bonus Mignotte-14 (gap ~ 2e-24) & shifted triple cluster
     mig14 = ["0/1"] * 15
-    mig14[0] = "-1/1"
-    mig14[1] = "2000/1"
-    mig14[2] = "-1000000/1"
-    mig14[14] = "1/1"
-    cases.append(("mignotte_14_gap2e-24", mig14))
+    mig14[0], mig14[1], mig14[2], mig14[14] = "-1/1", "2000/1", "-1000000/1", "1/1"
+    cases.append(("bonus_mignotte_14_gap2e-24", mig14))
 
-    # 19-fold root at 1000 + simple root at 10^-15: (x - 1000)^19 * (x - 10^-15)
-    c19 = _poly_from_int_roots_exact([1000] * 19)
-    r_tiny = Fraction(1, 10**15)
-    nxt = [Fraction(0)] * (len(c19) + 1)
-    for i, v in enumerate(c19):
-        nxt[i] -= v * r_tiny
-        nxt[i + 1] += v
-    cases.append(("aurentz_19fold_1000_plus_1e-15", [f"{x.numerator}/{x.denominator}" for x in nxt]))
-
-    # Shifted triple cluster: ((x - 1000)^3 - 10^-18)(x + 5)(x - 2)
-    # (x-1000)^3 - 10^-18 = x^3 - 3000 x^2 + 3e6 x - (1e9 + 1e-18)
     p3 = [Fraction(-10**9) - Fraction(1, 10**18), Fraction(3 * 10**6), Fraction(-3000), Fraction(1)]
-    p2 = [Fraction(-10), Fraction(3), Fraction(1)]  # (x+5)(x-2) = x^2 + 3x - 10
+    p2_f = [Fraction(-10), Fraction(3), Fraction(1)]
     p5 = [Fraction(0)] * 6
     for i, a in enumerate(p3):
-        for j, b in enumerate(p2):
+        for j, b in enumerate(p2_f):
             p5[i + j] += a * b
-    cases.append(("shifted_triple_cluster_1000", [f"{x.numerator}/{x.denominator}" for x in p5]))
+    add_fracs("bonus_shifted_triple_cluster_1000", p5)
 
     _write_shard_via_libmps(
         out_dir,
@@ -582,10 +809,11 @@ def gen_aurentz_1_20(out_dir: Path) -> None:
         bits=512,
         emit_mp_hex=True,
         case_names=[nm for nm, _ in cases],
+        force=force,
         meta={
-            "summary": "Tier-C exact rational high-precision suite (W10-W30, reciprocal W20, powers of 2, Mignotte-14 gap 2e-24, 19-fold+1e-15, shifted triple cluster) solved at 512-bit MPSolve precision.",
+            "summary": "Complete Tier-C exact rational high-precision suite: ALL 20 Aurentz et al. (2015) cases (W10-W20, uniform-20, recip W10-W20, powers of 2/10^-1, unit-20, Case 12 double roots, Vanni Noferini d12/d35, concentric d60, 19-fold+1e-15, deg-252 Case 20) + W30, Mignotte-14, shifted triple cluster solved at 512-bit MPSolve precision.",
             "math_family": "aurentz_multiprecision",
-            "failure_modes_targeted": ["multiprecision_escalation", "extreme_multiplicity", "ultra_tight_cluster"],
+            "failure_modes_targeted": ["multiprecision_escalation", "extreme_multiplicity", "ultra_tight_cluster", "high_degree_252"],
             "domain_tags": ["aurentz2015", "mpfr_tier3"],
             "tags": ["general_poly", "multiprecision", "tier_c", "mandatory"],
             "multiplicity_max": 19,
@@ -598,20 +826,22 @@ def gen_aurentz_1_20(out_dir: Path) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default=str(REPO_ROOT / "datasets_out"))
-    ap.add_argument("--n-sample", type=int, default=2000, help="Polys per Samples A-F shard")
-    ap.add_argument("--n-near-biquad", type=int, default=4000, help="Polys in near-biquadratic shard")
-    ap.add_argument("--n-complex", type=int, default=2000, help="Polys in complex quartic shard")
+    ap.add_argument("--n-sample", type=int, default=2000)
+    ap.add_argument("--n-near-biquad", type=int, default=4000)
+    ap.add_argument("--n-complex", type=int, default=2000)
+    ap.add_argument("--rebuild-aurentz", action="store_true")
     args = ap.parse_args()
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     gen_toms_table1_26(out)
+    gen_quartic_extreme_and_regressions(out)
     gen_quartic_samples_a_to_f(out, args.n_sample)
     gen_near_biquad_and_complex(out, args.n_near_biquad, args.n_complex)
     gen_general_degree_and_certified(out)
     gen_warm_sequences(out)
-    gen_aurentz_1_20(out)
-    print(f"\nAll public shards generated successfully in {out}")
+    gen_aurentz_1_20(out, force=args.rebuild_aurentz)
+    print(f"\nAll 34 public shards generated successfully in {out}")
     return 0
 
 

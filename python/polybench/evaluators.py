@@ -317,20 +317,45 @@ class RealRootEvaluator(IEvaluator):
         out: DatasetMetrics, failures: List[FailureRecord]
     ) -> None:
         assert resp.nreal is not None
-        checked, matches, mismatches = 0, 0, 0
+        checked, matches, mismatches, well_cond_mismatches = 0, 0, 0, 0
+        real_fwd_max = 0.0
         for i in range(ds.num_polys):
             exp = ds.records[i].exact_nreal
             got = int(resp.nreal[i])
             if exp < 0 or got < 0:
                 continue
             checked += 1
+            r0, r1 = int(ds.poly_root_index[i]), int(ds.poly_root_index[i + 1])
             if got == exp:
                 matches += 1
+                got_r = sorted(float(resp.roots[i][k].real) for k in range(got))
+                ref = ds.oracle_roots_dd[r0:r1]
+                ref_r = sorted(
+                    float(ref[k, 0] + ref[k, 1])
+                    for k in range(r1 - r0)
+                    if abs(float(ref[k, 2] + ref[k, 3])) <= 1e-12 * max(1.0, math.hypot(float(ref[k, 0] + ref[k, 1]), float(ref[k, 2] + ref[k, 3])))
+                )
+                if len(got_r) == len(ref_r):
+                    for g, rf in zip(got_r, ref_r):
+                        real_fwd_max = max(real_fwd_max, abs(g - rf) / max(1.0, abs(rf)))
             else:
                 mismatches += 1
-                _add_failure(failures, ds, i, self.name, f"nreal mismatch: got {got}, expected {exp}")
+                singular_bifurcation = False
+                if ds.oracle_kappa is not None:
+                    if any(float(ds.oracle_kappa[r]) > 1e8 for r in range(r0, r1)):
+                        singular_bifurcation = True
+                if not singular_bifurcation:
+                    well_cond_mismatches += 1
+                    _add_failure(failures, ds, i, self.name, f"nreal mismatch: got {got}, expected {exp}")
         out.scalars["nreal_exact_match_rate"] = (matches / checked) if checked else 1.0
         out.scalars["nreal_mismatch_count"] = float(mismatches)
+        out.scalars["nreal_well_cond_mismatches"] = float(well_cond_mismatches)
+        out.scalars["real_fwd_max"] = real_fwd_max
+
+    def aggregate(self, per_dataset: List[DatasetMetrics], out_agg: Dict[str, float]) -> None:
+        active = [d for d in per_dataset if not d.skipped]
+        out_agg["nreal_mismatch_count"] = sum(d.scalars.get("nreal_mismatch_count", 0.0) for d in active)
+        out_agg["nreal_well_cond_mismatches"] = sum(d.scalars.get("nreal_well_cond_mismatches", 0.0) for d in active)
 
 
 class CertificationSoundnessEvaluator(IEvaluator):

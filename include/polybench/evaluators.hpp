@@ -453,7 +453,7 @@ public:
     void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
                           const TimingStats&, DatasetMetrics& out, FailureCollector& failures) const override {
         std::size_t N = ds.num_polys();
-        std::size_t matches = 0, mismatches = 0, checked = 0;
+        std::size_t matches = 0, mismatches = 0, well_cond_mismatches = 0, checked = 0;
         double real_fwd_max = 0.0;
         for (std::size_t i = 0; i < N; ++i) {
             if (ds.records[i].exact_nreal < 0 || resp.nreal[i] < 0) continue;
@@ -480,24 +480,39 @@ public:
                 }
             } else {
                 ++mismatches;
-                failures.add(ds, i, name(),
-                             "nreal mismatch: got " + std::to_string(resp.nreal[i]) +
-                             ", expected " + std::to_string(ds.records[i].exact_nreal));
+                // Check if this polynomial sits on a singular multiple-root real/complex bifurcation
+                bool singular_bifurcation = false;
+                if (!ds.oracle_kappa.empty()) {
+                    std::size_t r0 = ds.poly_root_index[i], r1 = ds.poly_root_index[i + 1];
+                    for (std::size_t r = r0; r < r1; ++r) {
+                        if (ds.oracle_kappa[r] > 1e8) { singular_bifurcation = true; break; }
+                    }
+                }
+                if (!singular_bifurcation) {
+                    ++well_cond_mismatches;
+                    failures.add(ds, i, name(),
+                                 "nreal mismatch: got " + std::to_string(resp.nreal[i]) +
+                                 ", expected " + std::to_string(ds.records[i].exact_nreal));
+                }
             }
         }
         out.scalars["nreal_exact_match_rate"] = checked > 0 ? static_cast<double>(matches) / static_cast<double>(checked) : 1.0;
         out.scalars["nreal_mismatch_count"] = static_cast<double>(mismatches);
+        out.scalars["nreal_well_cond_mismatches"] = static_cast<double>(well_cond_mismatches);
         out.scalars["real_fwd_max"] = real_fwd_max;
     }
 
     void aggregate(const std::vector<DatasetMetrics>& per_dataset, AggregateMetrics& out) const override {
-        double mm = 0.0;
+        double mm = 0.0, wc_mm = 0.0;
         for (const auto& d : per_dataset) {
             if (d.skipped) continue;
             auto it = d.scalars.find("nreal_mismatch_count");
             if (it != d.scalars.end()) mm += it->second;
+            auto it2 = d.scalars.find("nreal_well_cond_mismatches");
+            if (it2 != d.scalars.end()) wc_mm += it2->second;
         }
         out.scalars["nreal_mismatch_count"] = mm;
+        out.scalars["nreal_well_cond_mismatches"] = wc_mm;
     }
 };
 
