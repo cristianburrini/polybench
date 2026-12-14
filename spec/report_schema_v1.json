@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/cristianburrini/polybench/spec/report_schema_v1.json",
+  "title": "polybench Evaluation Report v1",
+  "type": "object",
+  "required": ["schema_version", "seed", "mode", "solvers"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "created_utc": { "type": "string" },
+    "seed": { "type": "integer" },
+    "mode": { "type": "string", "enum": ["full", "sample"] },
+    "solvers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["metadata", "datasets", "by_tag", "global", "failures", "passed"],
+        "properties": {
+          "metadata": {
+            "type": "object",
+            "required": ["name", "coeff_type", "precision_bits"],
+            "properties": {
+              "name": { "type": "string" },
+              "version": { "type": "string" },
+              "isa": { "type": "string" },
+              "threads": { "type": "integer" },
+              "coeff_type": { "type": "string" },
+              "precision_bits": { "type": "integer" }
+            }
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["dataset_id", "count", "lanes", "passed", "metrics"],
+              "properties": {
+                "dataset_id": { "type": "string" },
+                "tags": { "type": "array", "items": { "type": "string" } },
+                "count": { "type": "integer" },
+                "lanes": { "type": "integer" },
+                "skipped": { "type": "boolean" },
+                "skip_reason": { "type": "string" },
+                "passed": { "type": "boolean" },
+                "metrics": { "type": "object" }
+              }
+            }
+          },
+          "by_tag": { "type": "object" },
+          "global": { "type": "object" },
+          "failures": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["case_id", "coeff_hash", "evaluator", "reason"],
+              "properties": {
+                "case_id": { "type": "string" },
+                "coeff_hash": { "type": "string" },
+                "lane": { "type": "integer" },
+                "step": { "type": "integer" },
+                "evaluator": { "type": "string" },
+                "reason": { "type": "string" },
+                "repro_path": { "type": "string" }
+              }
+            }
+          },
+          "passed": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

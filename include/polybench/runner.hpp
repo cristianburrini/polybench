@@ -1,0 +1,280 @@
+#pragma once
+// SPDX-License-Identifier: MIT
+// polybench: Execution orchestration, precision-tier checks, pre-timed view prep,
+// timing loop, declarative GatePolicy, and automatic 1-case .pbench repro export.
+
+#include "evaluators.hpp"
+#include "sampler.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace polybench {
+
+struct GatePolicy {
+    double max_bwd_err = -1.0;            // disabled if < 0
+    double max_bwd_p999 = -1.0;
+    double max_fwd_err = -1.0;
+    double max_fwd_p999 = -1.0;
+    double max_non_finite = 0.0;          // default: 0 non-finite roots allowed
+    double max_false_certifications = 0.0;// default: 0 false certifications allowed
+    double max_rouche_failures = 0.0;     // default: 0 Rouché bijection failures allowed
+    double min_nreal_match_rate = -1.0;
+    double min_warm_hit_rate_pct = -1.0;
+
+    bool evaluate(const DatasetMetrics& m, std::string& reason_out) const {
+        auto check_le = [&](const char* key, double lim) -> bool {
+            if (lim < 0.0) return true;
+            auto it = m.scalars.find(key);
+            if (it == m.scalars.end()) return true;
+            if (!std::isfinite(it->second) || it->second > lim) {
+                reason_out = std::string(key) + "=" + std::to_string(it->second) + " > " + std::to_string(lim);
+                return false;
+            }
+            return true;
+        };
+        auto check_ge = [&](const char* key, double lim) -> bool {
+            if (lim < 0.0) return true;
+            auto it = m.scalars.find(key);
+            if (it == m.scalars.end()) return true;
+            if (!std::isfinite(it->second) || it->second < lim) {
+                reason_out = std::string(key) + "=" + std::to_string(it->second) + " < " + std::to_string(lim);
+                return false;
+            }
+            return true;
+        };
+
+        if (!check_le("non_finite_count", max_non_finite)) return false;
+        if (!check_le("false_certifications", max_false_certifications)) return false;
+        if (!check_le("rouche_bijection_failures", max_rouche_failures)) return false;
+        if (!check_le("bwd_max", max_bwd_err)) return false;
+        if (!check_le("bwd_p999", max_bwd_p999)) return false;
+        if (!m.coeff_downcast_mode) {
+            if (!check_le("fwd_max", max_fwd_err)) return false;
+            if (!check_le("fwd_p999", max_fwd_p999)) return false;
+        }
+        if (!check_ge("nreal_exact_match_rate", min_nreal_match_rate)) return false;
+        if (!check_ge("warm_hit_rate_pct", min_warm_hit_rate_pct)) return false;
+        return true;
+    }
+};
+
+struct RunConfig {
+    SamplingConfig sampling;
+    EvalMode eval_mode = EvalMode::STANDARD;
+    EvalOptions eval_options;
+    bool allow_coeff_downcast = false;
+    int bench_warmup = 1;
+    int bench_repeats = 3;
+    std::string repro_dir; // if non-empty, export failing cases as 1-lane .pbench files
+    GatePolicy default_gate;
+};
+
+struct SolverReport {
+    SolverMetadata metadata;
+    std::vector<DatasetMetrics> datasets;
+    std::map<std::string, AggregateMetrics> by_tag;
+    AggregateMetrics global;
+    std::vector<FailureRecord> failures;
+    bool passed = true;
+};
+
+struct BenchmarkReport {
+    std::uint64_t seed = 0;
+    std::string mode = "full";
+    std::vector<SolverReport> solvers;
+    bool all_passed() const {
+        for (const auto& s : solvers) if (!s.passed) return false;
+        return true;
+    }
+};
+
+class Runner {
+public:
+    Runner() { add_default_evaluators(); }
+
+    void clear_evaluators() { evaluators_.clear(); }
+
+    void add_evaluator(std::shared_ptr<IEvaluator> ev) {
+        evaluators_.push_back(std::move(ev));
+    }
+
+    void add_default_evaluators() {
+        evaluators_.clear();
+        evaluators_.push_back(std::make_shared<ForwardAccuracyEvaluator>());
+        evaluators_.push_back(std::make_shared<BackwardStabilityEvaluator>());
+        evaluators_.push_back(std::make_shared<RealRootEvaluator>());
+        evaluators_.push_back(std::make_shared<CertificationSoundnessEvaluator>());
+        evaluators_.push_back(std::make_shared<DiagnosticsCalibrationEvaluator>());
+        evaluators_.push_back(std::make_shared<WarmStartEvaluator>());
+        evaluators_.push_back(std::make_shared<PerformanceEvaluator>());
+    }
+
+    SolverReport run_solver(ISolverAdapter& adapter,
+                            const std::vector<LoadedDataset>& datasets,
+                            const RunConfig& cfg = {}) const {
+        SolverReport rep;
+        rep.metadata = adapter.metadata();
+        FailureCollector fc;
+
+        for (const auto& raw_ds : datasets) {
+            LoadedDataset ds = apply_sampling(raw_ds, cfg.sampling);
+            DatasetMetrics dm;
+            dm.dataset_id = ds.meta.dataset_id;
+            dm.tags = ds.meta.tags;
+            dm.count = ds.num_polys();
+            dm.lanes = ds.num_lanes();
+
+            if (ds.num_polys() == 0) {
+                dm.skipped = true;
+                dm.skip_reason = "No matching cases after filtering";
+                rep.datasets.push_back(std::move(dm));
+                continue;
+            }
+
+            // Domain compatibility check
+            if (ds.header.is_complex_coeffs && !(rep.metadata.caps & CAP_COMPLEX_COEFFS)) {
+                dm.skipped = true;
+                dm.skip_reason = "Solver does not support complex coefficients";
+                rep.datasets.push_back(std::move(dm));
+                continue;
+            }
+
+            // 3-Tier Precision Compatibility Check (coeff_exact_bits vs solver.precision_bits)
+            // precision_bits == 0 means dynamic arbitrary-precision MP solver (handles all tiers)
+            bool coeff_downcast = false;
+            if (rep.metadata.precision_bits > 0) {
+                bool needs_higher = (ds.header.coeff_exact_bits == 0) ||
+                                    (static_cast<int>(ds.header.coeff_exact_bits) > rep.metadata.precision_bits);
+                if (needs_higher) {
+                    if (!cfg.allow_coeff_downcast) {
+                        dm.skipped = true;
+                        dm.skip_reason = "Precision mismatch: shard requires coeff_exact_bits=" +
+                            std::to_string(ds.header.coeff_exact_bits) + " > solver precision_bits=" +
+                            std::to_string(rep.metadata.precision_bits) + " (pass allow_coeff_downcast to run bwd-only)";
+                        rep.datasets.push_back(std::move(dm));
+                        continue;
+                    }
+                    coeff_downcast = true;
+                }
+            }
+            dm.coeff_downcast_mode = coeff_downcast;
+
+            // Pre-timed view preparation (NEVER billed to solver timer)
+            MultiLaneRequest req = MultiLaneRequest::prepare_from_dataset(
+                ds, rep.metadata.coeff_type, rep.metadata.preferred_layout,
+                cfg.eval_mode, cfg.eval_options);
+            MultiLaneResponse resp;
+            resp.allocate_for(req);
+            adapter.prepare(req);
+
+            // Warmup runs
+            SolveStatus st = SolveStatus::OK;
+            for (int w = 0; w < cfg.bench_warmup; ++w) {
+                st = adapter.solve(req, resp);
+                if (st != SolveStatus::OK) break;
+            }
+            if (st != SolveStatus::OK) {
+                dm.skipped = (st == SolveStatus::UNSUPPORTED);
+                dm.passed = (st == SolveStatus::UNSUPPORTED);
+                dm.skip_reason = (st == SolveStatus::UNSUPPORTED) ? "Adapter returned UNSUPPORTED" : "Adapter returned ERROR";
+                if (!dm.passed) rep.passed = false;
+                rep.datasets.push_back(std::move(dm));
+                continue;
+            }
+
+            // Timed measurement loop strictly around adapter.solve(req, resp)
+            int reps = std::max(1, cfg.bench_repeats);
+            std::vector<double> ns_samples;
+            ns_samples.reserve(static_cast<std::size_t>(reps));
+            volatile double sink = 0.0;
+            for (int r = 0; r < reps; ++r) {
+                auto t0 = std::chrono::steady_clock::now();
+                st = adapter.solve(req, resp);
+                auto t1 = std::chrono::steady_clock::now();
+                if (!resp.roots.empty()) sink += resp.roots[0].real();
+                double ns = std::chrono::duration<double, std::nano>(t1 - t0).count();
+                ns_samples.push_back(ns / static_cast<double>(ds.num_polys()));
+            }
+            (void)sink;
+            std::sort(ns_samples.begin(), ns_samples.end());
+            TimingStats ts;
+            ts.repeats = reps;
+            ts.ns_per_poly_min = ns_samples.front();
+            ts.ns_per_poly_median = detail::quantile_sorted(ns_samples, 0.50);
+            ts.ns_per_poly_iqr = detail::quantile_sorted(ns_samples, 0.75) - detail::quantile_sorted(ns_samples, 0.25);
+            ts.mpolys_per_sec = ts.ns_per_poly_median > 0.0 ? (1000.0 / ts.ns_per_poly_median) : 0.0;
+
+            std::size_t fails_before = fc.items.size();
+            for (const auto& ev : evaluators_) {
+                if (ev->supports(ds, rep.metadata, resp, coeff_downcast)) {
+                    ev->evaluate_dataset(ds, resp, ts, dm, fc);
+                }
+            }
+
+            std::string gate_reason;
+            if (!cfg.default_gate.evaluate(dm, gate_reason)) {
+                dm.passed = false;
+                rep.passed = false;
+                if (fc.items.size() == fails_before && ds.num_polys() > 0) {
+                    fc.add(ds, 0, "GatePolicy", gate_reason);
+                }
+            }
+
+            // Auto-export 1-lane .pbench repro shards for any new failures in this dataset
+            if (!cfg.repro_dir.empty()) {
+                for (std::size_t fi = fails_before; fi < fc.items.size(); ++fi) {
+                    std::string safe = fc.items[fi].case_id;
+                    for (char& ch : safe) {
+                        if (ch == '/' || ch == '\\' || ch == ':' || ch == ' ') ch = '_';
+                    }
+                    std::string rpath = cfg.repro_dir + "/repro_" + safe + ".pbench";
+                    auto repro_ds = ds.subset_lanes({fc.items[fi].lane});
+                    PbenchWriter::write_file(rpath, repro_ds);
+                    fc.items[fi].repro_path = rpath;
+                }
+            }
+
+            rep.datasets.push_back(std::move(dm));
+        }
+
+        // Global & by-tag aggregation
+        for (const auto& ev : evaluators_) {
+            ev->aggregate(rep.datasets, rep.global);
+        }
+        std::map<std::string, std::vector<DatasetMetrics>> tag_buckets;
+        for (const auto& dm : rep.datasets) {
+            if (dm.skipped) continue;
+            for (const auto& tg : dm.tags) tag_buckets[tg].push_back(dm);
+        }
+        for (const auto& kv : tag_buckets) {
+            AggregateMetrics agg;
+            for (const auto& ev : evaluators_) ev->aggregate(kv.second, agg);
+            rep.by_tag[kv.first] = std::move(agg);
+        }
+        rep.failures = std::move(fc.items);
+        return rep;
+    }
+
+    BenchmarkReport compare(const std::vector<ISolverAdapter*>& adapters,
+                            const std::vector<LoadedDataset>& datasets,
+                            const RunConfig& cfg = {}) const {
+        BenchmarkReport br;
+        br.seed = cfg.sampling.seed;
+        br.mode = (cfg.sampling.mode == SamplingMode::FULL) ? "full" : "sample";
+        for (auto* a : adapters) {
+            br.solvers.push_back(run_solver(*a, datasets, cfg));
+        }
+        return br;
+    }
+
+private:
+    std::vector<std::shared_ptr<IEvaluator>> evaluators_;
+};
+
+} // namespace polybench

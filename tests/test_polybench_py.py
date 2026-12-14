@@ -1,0 +1,229 @@
+# SPDX-License-Identifier: MIT
+"""Comprehensive Python self-tests for polybench, including C++ <-> Python binary interop."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import polybench as pb
+from polybench.cli import main as cli_main
+from polybench.manifest import build_manifest_from_dir
+
+
+def _make_quad_shard(
+    path: Path,
+    dataset_id: str = "py_quad_test",
+    lanes: int = 6,
+    steps: int = 1,
+    exact_bits: int = 53,
+):
+    kind = pb.DatasetKind.SEQUENCE if steps > 1 else pb.DatasetKind.INDEPENDENT
+    coeffs = []
+    roots_dd = []
+    nreal = []
+    names = []
+    radii = []
+    kappa = []
+    lane_offsets = [0]
+    for m in range(lanes):
+        for t in range(steps):
+            r1 = 1.0 + 0.25 * m + 0.0625 * t
+            r2 = -2.0 - 0.125 * m
+            coeffs.append([r1 * r2, -(r1 + r2), 1.0])
+            roots_dd.append(np.array([[r1, 0.0, 0.0, 0.0], [r2, 0.0, 0.0, 0.0]], dtype=np.float64))
+            nreal.append(2)
+            names.append(f"case_m{m}_t{t}")
+            radii.append(np.array([1e-60, 1e-60]))
+            kappa.append(np.array([2.0, 2.0]))
+        lane_offsets.append(len(coeffs))
+
+    pb.write_pbench_file(
+        path,
+        dataset_id=dataset_id,
+        meta={
+            "summary": "Synthetic quadratic test shard",
+            "math_family": "quadratic_synthetic",
+            "failure_modes_targeted": ["unit_smoke"],
+            "tags": ["quadratic", "smoke"],
+            "sampling_policy": "stratified",
+            "default_sample_count": 3,
+        },
+        coeffs_list=coeffs,
+        roots_dd_list=roots_dd,
+        dataset_kind=kind,
+        coeff_encoding=pb.NumericType.FP32 if exact_bits <= 24 else pb.NumericType.FP64,
+        root_encoding=pb.NumericType.DD106,
+        is_complex_coeffs=False,
+        coeff_exact_bits=exact_bits,
+        oracle_bits=256,
+        lane_offsets=lane_offsets,
+        case_names=names,
+        exact_nreal=nreal,
+        oracle_radii=radii,
+        oracle_kappa=kappa,
+    )
+
+
+class NumpyQuadBatchAdapter(pb.SolverAdapter):
+    def __init__(self, precision_bits: int = 53, inject_false_cert: bool = False):
+        self.precision_bits = precision_bits
+        self.inject_false_cert = inject_false_cert
+
+    def metadata(self) -> pb.SolverMetadata:
+        return pb.SolverMetadata(
+            name="numpy-quad-batch",
+            version="1.0",
+            isa="numpy",
+            coeff_type=pb.NumericType.FP32 if self.precision_bits <= 24 else pb.NumericType.FP64,
+            precision_bits=self.precision_bits,
+            caps=pb.CAP_WARM_STATE | pb.CAP_CERTIFIED | pb.CAP_REAL_ONLY,
+        )
+
+    def solve(self, req: pb.MultiLaneRequest, resp: pb.MultiLaneResponse) -> pb.SolveStatus:
+        if req.uniform_steps > 1:
+            for t in range(req.uniform_steps):
+                v = req.step_view(t)
+                b = v[1] / v[2]
+                c = v[0] / v[2]
+                d = np.sqrt(np.maximum(0.0, b * b - 4.0 * c))
+                r = np.stack([0.5 * (-b + d), 0.5 * (-b - d)], axis=1)
+                resp.set_step_roots(t, r, warm_hits=np.ones(req.num_lanes, dtype=np.uint8))
+            return pb.SolveStatus.OK
+
+        v = req.flat_view()
+        b = v[1] / v[2]
+        c = v[0] / v[2]
+        d = np.sqrt(np.maximum(0.0, b * b - 4.0 * c))
+        r = np.stack([0.5 * (-b + d), 0.5 * (-b - d)], axis=1).astype(np.complex128)
+        if self.inject_false_cert:
+            r[0, 0] += 1e-4
+            rad = np.full(r.shape, 1e-30)
+        else:
+            rad = np.full(r.shape, 1e-12)
+        cids = np.tile(np.array([0, 1], dtype=np.int32), (req.num_polys, 1))
+        st = np.full(r.shape, int(pb.RootStatus.ISOLATED), dtype=np.uint8)
+        resp.set_flat_certified(r, rad, cids, st)
+        resp.nreal = np.full(req.num_polys, 2, dtype=np.int32)
+        return pb.SolveStatus.OK
+
+
+def test_pbench_roundtrip_and_gz(tmp_path: Path):
+    p_raw = tmp_path / "test_seq.pbench"
+    p_gz = tmp_path / "test_seq.pbench.gz"
+    _make_quad_shard(p_raw, "seq_demo", lanes=4, steps=5)
+    _make_quad_shard(p_gz, "seq_demo", lanes=4, steps=5)
+
+    ds1 = pb.read_pbench_file(p_raw)
+    ds2 = pb.read_pbench_file(p_gz)
+    assert ds1.num_polys == 20
+    assert ds1.num_lanes == 4
+    assert ds1.header.uniform_steps == 5
+    assert ds1.case_ids[0] == "seq_demo/case_m0_t0"
+    assert ds1.case_ids[-1] == "seq_demo/case_m3_t4"
+    assert ds1.records[0].coeff_hash == ds2.records[0].coeff_hash
+
+
+def test_mp_rational_encoding_roundtrip(tmp_path: Path):
+    p = tmp_path / "mp_rat.pbench"
+    pb.write_pbench_file(
+        p,
+        dataset_id="aurentz_mini",
+        meta={"summary": "Exact rational test", "tags": ["mp"]},
+        coeffs_list=[["-2/1", "0/1", "1/1"]],
+        roots_dd_list=[np.array([[np.sqrt(2.0), 0.0, 0.0, 0.0], [-np.sqrt(2.0), 0.0, 0.0, 0.0]])],
+        coeff_encoding=pb.NumericType.MP_RATIONAL,
+        root_encoding=pb.NumericType.MP_DYADIC,
+        mp_roots_str=[["0x1.6a09e667f3bcc908b2fb1366ea95p+0,0x0p+0", "-0x1.6a09e667f3bcc908b2fb1366ea95p+0,0x0p+0"]],
+        coeff_exact_bits=0,
+        oracle_bits=512,
+        case_names=["sqrt2"],
+    )
+    ds = pb.read_pbench_file(p)
+    assert ds.case_ids == ["aurentz_mini/sqrt2"]
+    assert ds.mp_coeffs_str == [["-2/1", "0/1", "1/1"]]
+    assert abs(ds.oracle_roots_dd[0, 0] - np.sqrt(2.0)) < 1e-15
+
+
+def test_runner_evaluators_precision_and_repro(tmp_path: Path):
+    p64 = tmp_path / "q64.pbench"
+    p32 = tmp_path / "q32.pbench"
+    pseq = tmp_path / "qseq.pbench"
+    _make_quad_shard(p64, "q64", lanes=8, steps=1, exact_bits=53)
+    _make_quad_shard(p32, "q32", lanes=8, steps=1, exact_bits=24)
+    _make_quad_shard(pseq, "qseq", lanes=6, steps=4, exact_bits=53)
+
+    datasets = [pb.read_pbench_file(p) for p in (p32, p64, pseq)]
+    runner = pb.Runner()
+    rep = runner.compare(
+        [NumpyQuadBatchAdapter(53)],
+        datasets,
+        mode="full",
+        gate=pb.GatePolicy(max_bwd_err=1e-12, max_fwd_err=1e-12, min_nreal_match_rate=1.0),
+    )
+    assert rep.all_passed
+    assert rep.solvers[0].datasets[2].scalars["warm_hit_rate_pct"] == 100.0
+
+    # FP32 solver skips 53-bit shard by default
+    rep_f32 = runner.run_solver(NumpyQuadBatchAdapter(24), [datasets[1]], mode="full")
+    assert rep_f32.datasets[0].skipped
+
+    # False certification must fail & export 1-case repro
+    repro_dir = tmp_path / "repros"
+    rep_bad = runner.run_solver(
+        NumpyQuadBatchAdapter(53, inject_false_cert=True),
+        [datasets[1]],
+        mode="full",
+        repro_dir=repro_dir,
+    )
+    assert not rep_bad.passed
+    assert rep_bad.datasets[0].scalars["false_certifications"] >= 1.0
+    assert any(Path(f.repro_path).exists() for f in rep_bad.failures if f.repro_path)
+
+
+def test_manifest_catalog_and_cli(tmp_path: Path, capsys):
+    _make_quad_shard(tmp_path / "q64.pbench", "q64", lanes=5, steps=1, exact_bits=53)
+    _make_quad_shard(tmp_path / "q32.pbench", "q32", lanes=5, steps=1, exact_bits=24)
+    mpath = tmp_path / "manifest.json"
+    assert cli_main(["index", "build", "--dir", str(tmp_path), "--name", "test-v1", "--output", str(mpath)]) == 0
+    assert mpath.exists()
+
+    assert cli_main(["catalog", "query", "--manifest", str(mpath), "--max-bits", "24", "--json"]) == 0
+    out = capsys.readouterr().out
+    # Extract JSON array from stdout (skip index build print)
+    js = json.loads(out[out.index("["):])
+    assert len(js) == 1 and js[0]["id"] == "q32"
+
+    jsonl_path = tmp_path / "catalog.jsonl"
+    assert cli_main(["catalog", "export", "--manifest", str(mpath), "--output", str(jsonl_path)]) == 0
+    lines = [json.loads(line) for line in jsonl_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(lines) == 2 and all("text" in d for d in lines)
+
+
+def test_cpp_python_binary_interop(tmp_path: Path):
+    """If the C++ test binary is built, verify C++ reads Python-written .pbench byte-identically."""
+    repo_root = Path(__file__).resolve().parent.parent
+    if sys.platform == "win32":
+        candidates = [
+            repo_root / "build" / "Release" / "test_polybench_cpp.exe",
+            repo_root / "build" / "test_polybench_cpp.exe",
+        ]
+    else:
+        candidates = [repo_root / "build" / "test_polybench_cpp"]
+    cpp_bin = next((c for c in candidates if c.exists()), None)
+    if cpp_bin is None:
+        pytest.skip("C++ test binary not built in build/")
+
+    shard = tmp_path / "interop.pbench"
+    _make_quad_shard(shard, "interop_ds", lanes=3, steps=2, exact_bits=53)
+    py_ds = pb.read_pbench_file(shard)
+    res = subprocess.run([str(cpp_bin), "--verify-file", str(shard)], capture_output=True, text=True, check=True)
+    assert f"id=interop_ds" in res.stdout
+    assert f"polys=6 lanes=3" in res.stdout
+    assert f"case0={py_ds.case_ids[0]}" in res.stdout
+    assert f"hash0={py_ds.records[0].coeff_hash:016x}" in res.stdout

@@ -1,0 +1,14 @@
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+eval_repros/
+datasets_out/
+producers/mpsolve_fast_producer
+*.pbench
+*.pbench.gz
+*.pbench.zst
+!tests/fixtures/*.pbench

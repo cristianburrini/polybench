@@ -1,0 +1,437 @@
+# SPDX-License-Identifier: MIT
+"""Runner, bit-exact SplitMix64 lane-safe sampler, GatePolicy, repro export, and reporting."""
+
+from __future__ import annotations
+
+import json
+import math
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+
+import numpy as np
+
+from .adapter import (
+    CAP_COMPLEX_COEFFS,
+    EvalMode,
+    EvalOptions,
+    MultiLaneRequest,
+    MultiLaneResponse,
+    SolveStatus,
+    SolverAdapter,
+    SolverMetadata,
+)
+from .evaluators import (
+    BackwardStabilityEvaluator,
+    CertificationSoundnessEvaluator,
+    DatasetMetrics,
+    DiagnosticsCalibrationEvaluator,
+    FailureRecord,
+    ForwardAccuracyEvaluator,
+    IEvaluator,
+    PerformanceEvaluator,
+    RealRootEvaluator,
+    TimingStats,
+    WarmStartEvaluator,
+)
+from .format import LoadedDataset, fnv1a_64, write_loaded_dataset
+
+
+class SplitMix64:
+    """Bit-exact match with C++ polybench::SplitMix64."""
+
+    MASK = 0xFFFFFFFFFFFFFFFF
+
+    def __init__(self, seed: int) -> None:
+        self.state = seed & self.MASK
+
+    def next(self) -> int:
+        self.state = (self.state + 0x9E3779B97F4A7C15) & self.MASK
+        z = self.state
+        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & self.MASK
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & self.MASK
+        return (z ^ (z >> 31)) & self.MASK
+
+
+def select_lanes_for_dataset(
+    ds: LoadedDataset,
+    *,
+    mode: str = "full",
+    seed: int = 0x20261213,
+    fraction: float = 0.0,
+    per_dataset: int = 0,
+    case_ids: Optional[Sequence[str]] = None,
+) -> List[int]:
+    L = ds.num_lanes
+    if L == 0:
+        return []
+    if case_ids:
+        wanted = set(case_ids)
+        selected = []
+        for m in range(L):
+            b, e = int(ds.lane_offsets[m]), int(ds.lane_offsets[m + 1])
+            if any(ds.case_ids[i] in wanted or ds.local_ids[i] in wanted for i in range(b, e)):
+                selected.append(m)
+        return selected
+
+    policy = str(ds.meta.get("sampling_policy", "always_full"))
+    if mode == "full" or policy == "always_full":
+        return list(range(L))
+
+    k = L
+    if per_dataset > 0:
+        k = min(L, per_dataset)
+    elif 0.0 < fraction < 1.0:
+        k = max(1, int(math.ceil(fraction * L)))
+    elif int(ds.meta.get("default_sample_count", 0)) > 0:
+        k = min(L, int(ds.meta["default_sample_count"]))
+    if k >= L:
+        return list(range(L))
+
+    ds_hash = fnv1a_64(ds.dataset_id.encode("utf-8"))
+    rng = SplitMix64(seed ^ ds_hash)
+    pool = list(range(L))
+    for i in range(k):
+        j = i + (rng.next() % (L - i))
+        pool[i], pool[j] = pool[j], pool[i]
+    return sorted(pool[:k])
+
+
+@dataclass
+class GatePolicy:
+    max_bwd_err: Optional[float] = None
+    max_bwd_p999: Optional[float] = None
+    max_fwd_err: Optional[float] = None
+    max_fwd_p999: Optional[float] = None
+    max_non_finite: float = 0.0
+    max_false_certifications: float = 0.0
+    max_rouche_failures: float = 0.0
+    min_nreal_match_rate: Optional[float] = None
+    min_warm_hit_rate_pct: Optional[float] = None
+
+    def evaluate(self, m: DatasetMetrics) -> Tuple[bool, str]:
+        def chk_le(key: str, lim: Optional[float]) -> Optional[str]:
+            if lim is None or key not in m.scalars:
+                return None
+            v = m.scalars[key]
+            if not math.isfinite(v) or v > lim:
+                return f"{key}={v:.3e} > {lim:.3e}"
+            return None
+
+        def chk_ge(key: str, lim: Optional[float]) -> Optional[str]:
+            if lim is None or key not in m.scalars:
+                return None
+            v = m.scalars[key]
+            if not math.isfinite(v) or v < lim:
+                return f"{key}={v:.3e} < {lim:.3e}"
+            return None
+
+        checks = [
+            chk_le("non_finite_count", self.max_non_finite),
+            chk_le("false_certifications", self.max_false_certifications),
+            chk_le("rouche_bijection_failures", self.max_rouche_failures),
+            chk_le("bwd_max", self.max_bwd_err),
+            chk_le("bwd_p999", self.max_bwd_p999),
+            chk_ge("nreal_exact_match_rate", self.min_nreal_match_rate),
+            chk_ge("warm_hit_rate_pct", self.min_warm_hit_rate_pct),
+        ]
+        if not m.coeff_downcast_mode:
+            checks.extend([
+                chk_le("fwd_max", self.max_fwd_err),
+                chk_le("fwd_p999", self.max_fwd_p999),
+            ])
+        for err in checks:
+            if err is not None:
+                return False, err
+        return True, ""
+
+
+@dataclass
+class SolverReport:
+    metadata: SolverMetadata
+    datasets: List[DatasetMetrics]
+    by_tag: Dict[str, Dict[str, float]]
+    global_metrics: Dict[str, float]
+    failures: List[FailureRecord]
+    passed: bool
+
+
+@dataclass
+class BenchmarkReport:
+    seed: int
+    mode: str
+    solvers: List[SolverReport]
+
+    @property
+    def all_passed(self) -> bool:
+        return all(s.passed for s in self.solvers)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "schema_version": 1,
+            "seed": self.seed,
+            "mode": self.mode,
+            "solvers": [
+                {
+                    "metadata": {
+                        "name": s.metadata.name,
+                        "version": s.metadata.version,
+                        "isa": s.metadata.isa,
+                        "threads": s.metadata.threads,
+                        "coeff_type": s.metadata.coeff_type.name,
+                        "precision_bits": s.metadata.precision_bits,
+                    },
+                    "datasets": [
+                        {
+                            "dataset_id": d.dataset_id,
+                            "tags": d.tags,
+                            "count": d.count,
+                            "lanes": d.lanes,
+                            "skipped": d.skipped,
+                            "skip_reason": d.skip_reason,
+                            "coeff_downcast_mode": d.coeff_downcast_mode,
+                            "passed": d.passed,
+                            "metrics": d.scalars,
+                        }
+                        for d in s.datasets
+                    ],
+                    "by_tag": s.by_tag,
+                    "global": s.global_metrics,
+                    "failures": [
+                        {
+                            "case_id": f.case_id,
+                            "coeff_hash": f.coeff_hash,
+                            "lane": f.lane,
+                            "step": f.step,
+                            "evaluator": f.evaluator,
+                            "reason": f.reason,
+                            "repro_path": f.repro_path,
+                        }
+                        for f in s.failures
+                    ],
+                    "passed": s.passed,
+                }
+                for s in self.solvers
+            ],
+        }
+
+    def write_json(self, path: Union[str, Path]) -> None:
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(self.to_dict(), indent=2) + "\n", encoding="utf-8")
+
+    def to_markdown(self) -> str:
+        lines = [f"## `polybench` Report (`mode={self.mode}`, `seed=0x{self.seed:016x}`)\n"]
+        for s in self.solvers:
+            lines.append(
+                f"### Solver `{s.metadata.name}` ({s.metadata.coeff_type.name}, {s.metadata.precision_bits}-bit, "
+                f"ISA=`{s.metadata.isa}`, status={'PASS' if s.passed else 'FAIL'})\n"
+            )
+            lines.append("| Dataset | Count | ns/poly (med) | bwd_p999 | bwd_max | fwd_p999 | fwd_max | Status |")
+            lines.append("| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |")
+            for d in s.datasets:
+                if d.skipped:
+                    lines.append(f"| `{d.dataset_id}` | {d.count} | — | — | — | — | — | SKIP ({d.skip_reason}) |")
+                    continue
+                fmt = lambda k: f"{d.scalars[k]:.2e}" if k in d.scalars else "—"
+                lines.append(
+                    f"| `{d.dataset_id}` | {d.count} | {d.timing.ns_per_poly_median:.1f} | "
+                    f"{fmt('bwd_p999')} | {fmt('bwd_max')} | {fmt('fwd_p999')} | {fmt('fwd_max')} | "
+                    f"{'PASS' if d.passed else 'FAIL'} |"
+                )
+            lines.append("")
+        return "\n".join(lines)
+
+    def print_pareto_table(self) -> None:
+        print(self.to_markdown())
+
+
+class Runner:
+    def __init__(self, evaluators: Optional[Sequence[IEvaluator]] = None) -> None:
+        if evaluators is None:
+            self.evaluators: List[IEvaluator] = [
+                ForwardAccuracyEvaluator(),
+                BackwardStabilityEvaluator(),
+                RealRootEvaluator(),
+                CertificationSoundnessEvaluator(),
+                DiagnosticsCalibrationEvaluator(),
+                WarmStartEvaluator(),
+                PerformanceEvaluator(),
+            ]
+        else:
+            self.evaluators = list(evaluators)
+
+    def run_solver(
+        self,
+        adapter: SolverAdapter,
+        datasets: Sequence[LoadedDataset],
+        *,
+        mode: str = "full",
+        seed: int = 0x20261213,
+        fraction: float = 0.0,
+        per_dataset: int = 0,
+        case_ids: Optional[Sequence[str]] = None,
+        eval_mode: EvalMode = EvalMode.STANDARD,
+        eval_options: Optional[EvalOptions] = None,
+        allow_coeff_downcast: bool = False,
+        bench_warmup: int = 1,
+        bench_repeats: int = 3,
+        repro_dir: Optional[Union[str, Path]] = None,
+        gate: Optional[GatePolicy] = None,
+    ) -> SolverReport:
+        meta = adapter.metadata()
+        gate_pol = gate or GatePolicy()
+        ds_metrics: List[DatasetMetrics] = []
+        failures: List[FailureRecord] = []
+        overall_passed = True
+
+        # Respect warmup/repeats on PerformanceEvaluator if customized
+        for ev in self.evaluators:
+            if isinstance(ev, PerformanceEvaluator):
+                bench_warmup = ev.warmup
+                bench_repeats = ev.repeats
+
+        for raw_ds in datasets:
+            lanes = select_lanes_for_dataset(
+                raw_ds, mode=mode, seed=seed, fraction=fraction, per_dataset=per_dataset, case_ids=case_ids
+            )
+            ds = raw_ds if (len(lanes) == raw_ds.num_lanes and not case_ids) else raw_ds.subset_lanes(lanes)
+            dm = DatasetMetrics(
+                dataset_id=ds.dataset_id,
+                tags=list(ds.meta.get("tags", [])),
+                count=ds.num_polys,
+                lanes=ds.num_lanes,
+            )
+            if ds.num_polys == 0:
+                dm.skipped = True
+                dm.skip_reason = "No matching cases after filtering"
+                ds_metrics.append(dm)
+                continue
+
+            if ds.header.is_complex_coeffs and not (meta.caps & CAP_COMPLEX_COEFFS):
+                dm.skipped = True
+                dm.skip_reason = "Solver does not support complex coefficients"
+                ds_metrics.append(dm)
+                continue
+
+            coeff_downcast = False
+            if meta.precision_bits > 0:
+                needs_higher = (ds.header.coeff_exact_bits == 0) or (ds.header.coeff_exact_bits > meta.precision_bits)
+                if needs_higher:
+                    if not allow_coeff_downcast:
+                        dm.skipped = True
+                        dm.skip_reason = (
+                            f"Precision mismatch: coeff_exact_bits={ds.header.coeff_exact_bits} > "
+                            f"solver precision_bits={meta.precision_bits}"
+                        )
+                        ds_metrics.append(dm)
+                        continue
+                    coeff_downcast = True
+            dm.coeff_downcast_mode = coeff_downcast
+
+            req = MultiLaneRequest(
+                ds, coeff_type=meta.coeff_type, ascending=meta.ascending, mode=eval_mode, options=eval_options
+            )
+            resp = MultiLaneResponse(req)
+            adapter.prepare(req)
+
+            st = SolveStatus.OK
+            for _ in range(max(0, bench_warmup)):
+                st = adapter.solve(req, resp)
+                if st != SolveStatus.OK:
+                    break
+            if st != SolveStatus.OK:
+                dm.skipped = st == SolveStatus.UNSUPPORTED
+                dm.passed = st == SolveStatus.UNSUPPORTED
+                dm.skip_reason = "Adapter returned UNSUPPORTED" if dm.skipped else "Adapter returned ERROR"
+                if not dm.passed:
+                    overall_passed = False
+                ds_metrics.append(dm)
+                continue
+
+            reps = max(1, bench_repeats)
+            samples = []
+            for _ in range(reps):
+                t0 = time.perf_counter_ns()
+                st = adapter.solve(req, resp)
+                t1 = time.perf_counter_ns()
+                samples.append((t1 - t0) / ds.num_polys)
+            samples.sort()
+            med = float(np.median(samples))
+            timing = TimingStats(
+                ns_per_poly_median=med,
+                ns_per_poly_iqr=float(np.quantile(samples, 0.75) - np.quantile(samples, 0.25)),
+                ns_per_poly_min=float(samples[0]),
+                mpolys_per_sec=(1000.0 / med) if med > 0 else 0.0,
+                repeats=reps,
+            )
+
+            fails_before = len(failures)
+            for ev in self.evaluators:
+                if ev.supports(ds, meta, resp, coeff_downcast):
+                    ev.evaluate_dataset(ds, resp, timing, dm, failures)
+
+            ok, reason = gate_pol.evaluate(dm)
+            if not ok:
+                dm.passed = False
+                overall_passed = False
+                if len(failures) == fails_before:
+                    lane, step = ds.lane_step_of(0)
+                    failures.append(FailureRecord(
+                        case_id=ds.case_ids[0],
+                        coeff_hash=f"{ds.records[0].coeff_hash:016x}",
+                        lane=lane,
+                        step=step,
+                        poly_index=0,
+                        evaluator="GatePolicy",
+                        reason=reason,
+                    ))
+
+            if repro_dir is not None:
+                rdir = Path(repro_dir)
+                rdir.mkdir(parents=True, exist_ok=True)
+                for f in failures[fails_before:]:
+                    safe = f.case_id.replace("/", "_").replace("\\", "_").replace(":", "_")
+                    rpath = rdir / f"repro_{safe}.pbench"
+                    write_loaded_dataset(rpath, ds.subset_lanes([f.lane]))
+                    f.repro_path = str(rpath)
+
+            ds_metrics.append(dm)
+
+        glob: Dict[str, float] = {}
+        for ev in self.evaluators:
+            ev.aggregate(ds_metrics, glob)
+
+        by_tag: Dict[str, Dict[str, float]] = {}
+        tag_buckets: Dict[str, List[DatasetMetrics]] = {}
+        for dm in ds_metrics:
+            if dm.skipped:
+                continue
+            for t in dm.tags:
+                tag_buckets.setdefault(t, []).append(dm)
+        for t, bucket in tag_buckets.items():
+            agg: Dict[str, float] = {}
+            for ev in self.evaluators:
+                ev.aggregate(bucket, agg)
+            by_tag[t] = agg
+
+        return SolverReport(
+            metadata=meta,
+            datasets=ds_metrics,
+            by_tag=by_tag,
+            global_metrics=glob,
+            failures=failures,
+            passed=overall_passed,
+        )
+
+    def compare(
+        self,
+        adapters: Sequence[SolverAdapter],
+        datasets: Sequence[LoadedDataset],
+        **kwargs: Any,
+    ) -> BenchmarkReport:
+        seed = int(kwargs.get("seed", 0x20261213))
+        mode = str(kwargs.get("mode", "full"))
+        solvers = [self.run_solver(a, datasets, **kwargs) for a in adapters]
+        return BenchmarkReport(seed=seed, mode=mode, solvers=solvers)

@@ -1,0 +1,1019 @@
+{
+  "manifest_version": 1,
+  "name": "polybench-public-v1",
+  "datasets": [
+    {
+      "id": "fp32_tier_a_d04",
+      "file": "fp32_tier_a_d04.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/fp32_tier_a_d04.pbench",
+      "sha256": "e669bbe546da4166e605b8c9b4b819e5191dddb59047d837ca14b08fce79a9d8",
+      "summary": "512 Tier-A (<=24-bit exact FP32) degree-4 polynomials backed by 256-bit MPSolve oracle; evaluates FP32, FP64, DD106, and MPFR bit-exactly.",
+      "math_family": "tier_a_cross_precision",
+      "failure_modes_targeted": [
+        "fp32_precision_parity",
+        "cross_precision_consistency"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "fp32",
+        "tier_a",
+        "deg4",
+        "real"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 24,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 1.3085086609563608,
+        "p95": 3.3642658713886378,
+        "max": 23.991186335196897
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 512,
+        "lanes": 512,
+        "steps": 1,
+        "size_bytes": 129873
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "fp32_tier_a_d08",
+      "file": "fp32_tier_a_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/fp32_tier_a_d08.pbench",
+      "sha256": "2a28451ae879c53679a393a3243e6bcb9a8306517fb82c4e53081a0589a8be55",
+      "summary": "512 Tier-A (<=24-bit exact FP32) degree-8 polynomials backed by 256-bit MPSolve oracle; evaluates FP32, FP64, DD106, and MPFR bit-exactly.",
+      "math_family": "tier_a_cross_precision",
+      "failure_modes_targeted": [
+        "fp32_precision_parity",
+        "cross_precision_consistency"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "fp32",
+        "tier_a",
+        "deg8",
+        "real"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        8,
+        8
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 24,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.9396158887017698,
+        "p95": 2.854450545931406,
+        "max": 33.75
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 512,
+        "lanes": 512,
+        "steps": 1,
+        "size_bytes": 236369
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "poly_aurentz_mp",
+      "file": "poly_aurentz_mp.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/poly_aurentz_mp.pbench",
+      "sha256": "e9e494264a5d7e8127e4d4aa7d6ce458ed15c404976bbdeb11e634d1c03f7c71",
+      "summary": "Tier-C exact rational high-precision suite (W10-W30, reciprocal W20, powers of 2, Mignotte-14 gap 2e-24, 19-fold+1e-15, shifted triple cluster) solved at 512-bit MPSolve precision.",
+      "math_family": "aurentz_multiprecision",
+      "failure_modes_targeted": [
+        "multiprecision_escalation",
+        "extreme_multiplicity",
+        "ultra_tight_cluster"
+      ],
+      "domain_tags": [
+        "aurentz2015",
+        "mpfr_tier3"
+      ],
+      "tags": [
+        "general_poly",
+        "multiprecision",
+        "tier_c",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        5,
+        30
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 0,
+      "oracle_bits": 512,
+      "multiplicity_max": 19,
+      "condition_number_summary": {
+        "median": 10190268126.664268,
+        "p95": 3.50000000000042e+29,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "nightly"
+      ],
+      "cost_hint": {
+        "count": 9,
+        "lanes": 9,
+        "steps": 1,
+        "size_bytes": 17624
+      },
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {}
+    },
+    {
+      "id": "poly_exact_multiplicity",
+      "file": "poly_exact_multiplicity.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/poly_exact_multiplicity.pbench",
+      "sha256": "2cf34cc699a20cef86bf4b1b015fa9d802be407c73af4f3c0442bcd9dc7c1e2c",
+      "summary": "Exact high-multiplicity polynomials (up to 5-fold roots) for Bini-Fiorentino cluster certification & Rouch\u00e9 soundness.",
+      "math_family": "exact_multiplicity",
+      "failure_modes_targeted": [
+        "multiple_roots",
+        "cluster_detection",
+        "rouche_soundness"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "general_poly",
+        "multiplicity",
+        "certified",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        6,
+        11
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 5,
+      "condition_number_summary": {
+        "median": 1e+30,
+        "p95": 1e+30,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "targeted_debug"
+      ],
+      "cost_hint": {
+        "count": 4,
+        "lanes": 4,
+        "steps": 1,
+        "size_bytes": 2930
+      },
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {}
+    },
+    {
+      "id": "poly_well_cond_d05",
+      "file": "poly_well_cond_d05.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/poly_well_cond_d05.pbench",
+      "sha256": "5a88ac7b079ab673c9eca48baf9fc90aa0cfd5f368b6fd484348ba8ac207f6eb",
+      "summary": "512 well-conditioned Gaussian real polynomials of degree 5.",
+      "math_family": "gaussian_dense",
+      "failure_modes_targeted": [
+        "general_degree_throughput",
+        "ehrlich_aberth_convergence"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "general_poly",
+        "deg5",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        5,
+        5
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.8025889162518601,
+        "p95": 2.032004053374297,
+        "max": 11.30866258104069
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 512,
+        "lanes": 512,
+        "steps": 1,
+        "size_bytes": 168717
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "poly_well_cond_d08",
+      "file": "poly_well_cond_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/poly_well_cond_d08.pbench",
+      "sha256": "bca78b4ef678683aafcb8cad562855522914c6a7bb51e65731180c31ced433dd",
+      "summary": "512 well-conditioned Gaussian real polynomials of degree 8.",
+      "math_family": "gaussian_dense",
+      "failure_modes_targeted": [
+        "general_degree_throughput",
+        "ehrlich_aberth_convergence"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "general_poly",
+        "deg8",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        8,
+        8
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.7045637085553912,
+        "p95": 1.899186802580932,
+        "max": 18.336432291328048
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 512,
+        "lanes": 512,
+        "steps": 1,
+        "size_bytes": 254733
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "poly_well_cond_d12",
+      "file": "poly_well_cond_d12.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/poly_well_cond_d12.pbench",
+      "sha256": "113784dfac9092b865526c46717ebc8f43eb7f664666ac5317896085908aadbd",
+      "summary": "512 well-conditioned Gaussian real polynomials of degree 12.",
+      "math_family": "gaussian_dense",
+      "failure_modes_targeted": [
+        "general_degree_throughput",
+        "ehrlich_aberth_convergence"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "general_poly",
+        "deg12",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        12,
+        12
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.6329763128444664,
+        "p95": 1.6888088377851573,
+        "max": 24.485858656606705
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 512,
+        "lanes": 512,
+        "steps": 1,
+        "size_bytes": 369423
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "poly_well_cond_d16",
+      "file": "poly_well_cond_d16.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/poly_well_cond_d16.pbench",
+      "sha256": "473766b1b803628eeb3bc8a967e2807ce3f4c9ca6739a265d657fad846e111f6",
+      "summary": "512 well-conditioned Gaussian real polynomials of degree 16.",
+      "math_family": "gaussian_dense",
+      "failure_modes_targeted": [
+        "general_degree_throughput",
+        "ehrlich_aberth_convergence"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "general_poly",
+        "deg16",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        16,
+        16
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.5738837939228403,
+        "p95": 1.5024745332700193,
+        "max": 25.09381916149939
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 512,
+        "lanes": 512,
+        "steps": 1,
+        "size_bytes": 484111
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 256,
+      "default_gates": {}
+    },
+    {
+      "id": "poly_wilkinson_mignotte_ortho",
+      "file": "poly_wilkinson_mignotte_ortho.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/poly_wilkinson_mignotte_ortho.pbench",
+      "sha256": "f053f3e6e56d75e57919e259ba1b67b34b3ae034f713f1e13d67e0dda4967a5f",
+      "summary": "Classic ill-conditioned & orthogonal polynomials: Wilkinson W10-W15, Mignotte d8-d12, Chebyshev T12/T16.",
+      "math_family": "ill_conditioned_classic",
+      "failure_modes_targeted": [
+        "high_condition_number",
+        "tight_real_pair",
+        "dd_escalation"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "general_poly",
+        "ill_conditioned",
+        "certified",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        8,
+        16
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 4954.7708221285675,
+        "p95": 5499005147.381447,
+        "max": 20000000000.0
+      },
+      "recommended_for": [
+        "pr_gate",
+        "targeted_debug"
+      ],
+      "cost_hint": {
+        "count": 9,
+        "lanes": 9,
+        "steps": 1,
+        "size_bytes": 7506
+      },
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {}
+    },
+    {
+      "id": "quartic_cmplx_c1_c3",
+      "file": "quartic_cmplx_c1_c3.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_cmplx_c1_c3.pbench",
+      "sha256": "0424ccd6ff2617331d962182af6a74ba0a196e80926a6a39d5914c6ed4872f30",
+      "summary": "2000 complex-coefficient quartics covering well-separated (C1), wide-scale (C2), and complex near-biquadratic (C3) regimes.",
+      "math_family": "complex_quartic",
+      "failure_modes_targeted": [
+        "complex_branch_cut",
+        "complex_near_biquadratic"
+      ],
+      "domain_tags": [
+        "complex_quartic",
+        "signal_processing"
+      ],
+      "tags": [
+        "quartic",
+        "complex",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "complex",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 1.1889870246475676,
+        "p95": 16.064586595876133,
+        "max": 3521.63908696449
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2000,
+        "lanes": 2000,
+        "steps": 1,
+        "size_bytes": 624884
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 1000,
+      "default_gates": {}
+    },
+    {
+      "id": "quartic_near_biquad_stress",
+      "file": "quartic_near_biquad_stress.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_near_biquad_stress.pbench",
+      "sha256": "f0e15f667b98dcd9794486248d951c1e293fc5ae6c010144b77101fdf16ef403",
+      "summary": "4000 real near-biquadratic & d2~0 quartics targeting scale collapse, FMA cancellation, and exact-zero biquadratic gate blind spots.",
+      "math_family": "near-biquadratic",
+      "failure_modes_targeted": [
+        "d2_near_zero_scale_collapse",
+        "fma_cancellation",
+        "always_d20_inversion"
+      ],
+      "domain_tags": [
+        "toms1010_remark2024",
+        "ellipsoid_md"
+      ],
+      "tags": [
+        "quartic",
+        "near-biquad",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.8134642951872173,
+        "p95": 1.8396644039787418,
+        "max": 11.890546303380221
+      },
+      "recommended_for": [
+        "pr_gate",
+        "targeted_debug",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 4000,
+        "lanes": 4000,
+        "steps": 1,
+        "size_bytes": 1088989
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 1500,
+      "default_gates": {
+        "max_bwd_err": 1e-10
+      }
+    },
+    {
+      "id": "quartic_sample_a",
+      "file": "quartic_sample_a.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_sample_a.pbench",
+      "sha256": "9799e59ae85f32602c997d08160a2aae9aa9e886612153f1841b92ab22a1e1c0",
+      "summary": "2000 real quartics from ACM TOMS Sample A: 4 real roots, log-uniform in [-1e6, 1e6].",
+      "math_family": "toms1010_sample_a",
+      "failure_modes_targeted": [
+        "statistical_tail",
+        "vieta_cancellation"
+      ],
+      "domain_tags": [
+        "toms1010"
+      ],
+      "tags": [
+        "quartic",
+        "sample_a",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 1.962871863104577,
+        "p95": 10.812893538489742,
+        "max": 6829.937210540385
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2000,
+        "lanes": 2000,
+        "steps": 1,
+        "size_bytes": 800862
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 1000,
+      "default_gates": {}
+    },
+    {
+      "id": "quartic_sample_b",
+      "file": "quartic_sample_b.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_sample_b.pbench",
+      "sha256": "98d3af5170eea1cef2f78f917a8120cd2eba30cb560cc243c74a3ddf730dd674",
+      "summary": "2000 real quartics from ACM TOMS Sample B: 4 real roots, 2 orders-of-magnitude spread.",
+      "math_family": "toms1010_sample_b",
+      "failure_modes_targeted": [
+        "statistical_tail",
+        "vieta_cancellation"
+      ],
+      "domain_tags": [
+        "toms1010"
+      ],
+      "tags": [
+        "quartic",
+        "sample_b",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 5.163775755035363,
+        "p95": 497.01360065506327,
+        "max": 419777.21053856914
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2000,
+        "lanes": 2000,
+        "steps": 1,
+        "size_bytes": 800864
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 1000,
+      "default_gates": {}
+    },
+    {
+      "id": "quartic_sample_c",
+      "file": "quartic_sample_c.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_sample_c.pbench",
+      "sha256": "825261eb1fb9cdf904a6598872d0d66dea772c18b28a7f313d1a2c35a5909428",
+      "summary": "2000 real quartics from ACM TOMS Sample C: 2 real + 1 complex conjugate pair.",
+      "math_family": "toms1010_sample_c",
+      "failure_modes_targeted": [
+        "statistical_tail",
+        "vieta_cancellation"
+      ],
+      "domain_tags": [
+        "toms1010"
+      ],
+      "tags": [
+        "quartic",
+        "sample_c",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 2.2144313009237395,
+        "p95": 3850.4533976246407,
+        "max": 782923.6597902332
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2000,
+        "lanes": 2000,
+        "steps": 1,
+        "size_bytes": 800855
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 1000,
+      "default_gates": {}
+    },
+    {
+      "id": "quartic_sample_d",
+      "file": "quartic_sample_d.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_sample_d.pbench",
+      "sha256": "e00511c5629894d8d36464a694a83a16a8b52d3865c756feda04a577fa06529e",
+      "summary": "2000 real quartics from ACM TOMS Sample D: 2 complex conjugate pairs.",
+      "math_family": "toms1010_sample_d",
+      "failure_modes_targeted": [
+        "statistical_tail",
+        "vieta_cancellation"
+      ],
+      "domain_tags": [
+        "toms1010"
+      ],
+      "tags": [
+        "quartic",
+        "sample_d",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 27.773512218169387,
+        "p95": 24923.36191145871,
+        "max": 703066425.0591305
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2000,
+        "lanes": 2000,
+        "steps": 1,
+        "size_bytes": 800847
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 1000,
+      "default_gates": {}
+    },
+    {
+      "id": "quartic_sample_e",
+      "file": "quartic_sample_e.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_sample_e.pbench",
+      "sha256": "1ffc87010099a54d5226600936a9d302fcfe03dd0e9afdb1651431d2942d08b8",
+      "summary": "2000 real quartics from ACM TOMS Sample E: Random coefficients in [-1e4, 1e4].",
+      "math_family": "toms1010_sample_e",
+      "failure_modes_targeted": [
+        "statistical_tail",
+        "vieta_cancellation"
+      ],
+      "domain_tags": [
+        "toms1010"
+      ],
+      "tags": [
+        "quartic",
+        "sample_e",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 1.3665103703426946,
+        "p95": 2.6962862780977876,
+        "max": 79.76226563555377
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2000,
+        "lanes": 2000,
+        "steps": 1,
+        "size_bytes": 544832
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 1000,
+      "default_gates": {}
+    },
+    {
+      "id": "quartic_sample_f",
+      "file": "quartic_sample_f.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_sample_f.pbench",
+      "sha256": "9584b3cb7681db75ce2bfb321fc668286b7032f1924c8481aef53ad6bb055776",
+      "summary": "2000 real quartics from ACM TOMS Sample F: Remark 2022 Sample F: random monic coeffs in [-10, 10] with d=1.",
+      "math_family": "toms1010_sample_f",
+      "failure_modes_targeted": [
+        "statistical_tail",
+        "vieta_cancellation"
+      ],
+      "domain_tags": [
+        "toms1010"
+      ],
+      "tags": [
+        "quartic",
+        "sample_f",
+        "real",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 1.2579745279673369,
+        "p95": 3.249545282934516,
+        "max": 163.60230660773183
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2000,
+        "lanes": 2000,
+        "steps": 1,
+        "size_bytes": 544861
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 1000,
+      "default_gates": {}
+    },
+    {
+      "id": "quartic_toms_table1_26",
+      "file": "quartic_toms_table1_26.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/quartic_toms_table1_26.pbench",
+      "sha256": "76091d2ec3fba34ebdb219adb7b61da0817ae1c66e89cb01648189607a5813fb",
+      "summary": "All 26 canonical ACM TOMS Algorithm 1010 Table 1 + Remark 2022/2024 cases (plus accuracytest variants 115, 118) with both 256-bit MPSolve roots and exact planted Vieta roots.",
+      "math_family": "toms1010_table1",
+      "failure_modes_targeted": [
+        "catastrophic_cancellation",
+        "extreme_scale_separation",
+        "multiple_roots",
+        "d2_near_zero",
+        "biquadratic"
+      ],
+      "domain_tags": [
+        "toms1010",
+        "toms1010_remark2022",
+        "toms1010_remark2024"
+      ],
+      "tags": [
+        "quartic",
+        "toms1010",
+        "real",
+        "curated",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 4,
+      "condition_number_summary": {
+        "median": 2.747162987903754,
+        "p95": 2666605398416.091,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "targeted_debug",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 28,
+        "lanes": 28,
+        "steps": 1,
+        "size_bytes": 12519
+      },
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {
+        "max_bwd_err": 5e-15
+      }
+    },
+    {
+      "id": "warm_poly_d08_delta_1e-4",
+      "file": "warm_poly_d08_delta_1e-4.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/warm_poly_d08_delta_1e-4.pbench",
+      "sha256": "9e847f436ade7f6bafa9528d895e8ee1d8e6797437e2a1cfe4baa9eb7f814022",
+      "summary": "128 independent warm-start continuation trajectories x 10 steps (deg=8, delta=1e-4).",
+      "math_family": "warm_start_continuation",
+      "failure_modes_targeted": [
+        "warm_drift",
+        "warm_miss_fallback",
+        "trajectory_tracking"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "sequence",
+        "warm_start",
+        "deg8",
+        "real"
+      ],
+      "kind": "sequence",
+      "degree_range": [
+        8,
+        8
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.7405192879923758,
+        "p95": 2.1883982874394445,
+        "max": 5.686918813564786
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 1280,
+        "lanes": 128,
+        "steps": 10,
+        "size_bytes": 646536
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 64,
+      "default_gates": {
+        "max_bwd_err": 1e-11
+      }
+    },
+    {
+      "id": "warm_quartic_delta_1e-4",
+      "file": "warm_quartic_delta_1e-4.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/warm_quartic_delta_1e-4.pbench",
+      "sha256": "b5d7f36ef50a3bd319e9ea7973c3b5fd0db2f1995e12a9b7a4a7343e2f1c8fd7",
+      "summary": "256 independent warm-start continuation trajectories x 10 steps (deg=4, delta=1e-4).",
+      "math_family": "warm_start_continuation",
+      "failure_modes_targeted": [
+        "warm_drift",
+        "warm_miss_fallback",
+        "trajectory_tracking"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "sequence",
+        "warm_start",
+        "deg4",
+        "real"
+      ],
+      "kind": "sequence",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.8910506659936598,
+        "p95": 2.137912910922735,
+        "max": 6.634124809741669
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2560,
+        "lanes": 256,
+        "steps": 10,
+        "size_bytes": 718728
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 128,
+      "default_gates": {
+        "max_bwd_err": 1e-11
+      }
+    },
+    {
+      "id": "warm_quartic_delta_1e-6",
+      "file": "warm_quartic_delta_1e-6.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v1/warm_quartic_delta_1e-6.pbench",
+      "sha256": "766218b645e8fd6b36f2d530f8f7d5900d5695959a3cd7117b78e9d253b66e59",
+      "summary": "256 independent warm-start continuation trajectories x 10 steps (deg=4, delta=1e-6).",
+      "math_family": "warm_start_continuation",
+      "failure_modes_targeted": [
+        "warm_drift",
+        "warm_miss_fallback",
+        "trajectory_tracking"
+      ],
+      "domain_tags": [],
+      "tags": [
+        "sequence",
+        "warm_start",
+        "deg4",
+        "real"
+      ],
+      "kind": "sequence",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.8833800227092987,
+        "p95": 2.2026078220765903,
+        "max": 19.44801973891191
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2560,
+        "lanes": 256,
+        "steps": 10,
+        "size_bytes": 718728
+      },
+      "sampling_policy": "stratified",
+      "default_sample_count": 128,
+      "default_gates": {
+        "max_bwd_err": 1e-11
+      }
+    }
+  ]
+}
