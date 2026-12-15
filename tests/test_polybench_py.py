@@ -839,10 +839,12 @@ def test_all_generated_html_javascript_valid_syntax(tmp_path: Path):
     node = shutil.which("node")
     checked = 0
     for label, markup in blobs:
+        # Google Colab's display(HTML(...)) strips <script> elements from the DOM before running JS;
+        # never store data inside <script type='application/json'> blocks!
+        assert "type='application/json'" not in markup and 'type="application/json"' not in markup, (
+            f"{label} uses <script type='application/json'> which Google Colab strips from the DOM"
+        )
         for idx, (attrs, body) in enumerate(re.findall(r"<script([^>]*)>(.*?)</script>", markup, flags=re.S)):
-            if "application/json" in attrs:
-                json.loads(body)  # Embedded export payload must also be valid JSON
-                continue
             checked += 1
             if node:
                 js_file = tmp_path / f"chk_{checked}.js"
@@ -912,6 +914,160 @@ global.google = {{
         sim_file.write_text(harness, encoding="utf-8")
         sim = subprocess.run([node, str(sim_file)], capture_output=True, text=True)
         assert sim.returncode == 0 and "COLAB_LOADER_E2E_OK" in sim.stdout, f"Colab JS simulation failed:\n{sim.stdout}\n{sim.stderr}"
+
+        # Functional E2E JS simulation for Explorer in Colab (zero <script> tags in DOM):
+        # verify category filter chips, domain filter, search box, step switching, and Run Evaluation click.
+        sim_cat = [
+            {
+                "id": "quartic_stress", "category": "quartic", "count": 64, "degree": "4",
+                "domain": "real", "summary": "Near-double quartic roots", "tags": ["quartic", "stress"],
+                "precision_badge": "", "default_selected": True,
+            },
+            {
+                "id": "graphics_ray", "category": "graphics", "count": 32, "degree": "2-4",
+                "domain": "complex", "summary": "Ray-surface intersection", "tags": ["ray", "graphics"],
+                "precision_badge": "FP32", "default_selected": False,
+            },
+        ]
+        sim_sols = [
+            {
+                "id": "numpy_roots", "name": "NumPy roots()", "language": "Python", "license": "BSD-3",
+                "timing_note": "Exact per-case", "ready": True, "default_checked": True,
+                "install_cmd": "", "extra_opts": {},
+            },
+        ]
+        exp_html = pb.explorer.render_explorer_launcher_html(
+            sim_cat, sim_sols, callback_name="polybench.test_exp_cb", has_colab_backend=True
+        )
+        m_eid = re.search(r"id='(pb_exui_[0-9a-f]+)'", exp_html)
+        m_ejs = re.search(r"<script>(.*?)</script>", exp_html, flags=re.S)
+        assert m_eid and m_ejs
+        exp_harness = f"""
+function makeNode(tag, attrs={{}}) {{
+  const cls = new Set((attrs.class || '').split(/\\s+/).filter(Boolean));
+  const node = {{
+    tag, attrs: {{...attrs}}, value: attrs.value || '', textContent: '', _innerHTML: '',
+    disabled: false, style: {{}}, children: [], _listeners: {{}},
+    classList: {{
+      add(c) {{ cls.add(c); }},
+      remove(c) {{ cls.delete(c); }},
+      contains(c) {{ return cls.has(c); }},
+      toggle(c, force) {{ if (force === undefined) {{ cls.has(c) ? cls.delete(c) : cls.add(c); }} else {{ force ? cls.add(c) : cls.delete(c); }} }},
+    }},
+    getAttribute(k) {{ return this.attrs[k] ?? null; }},
+    addEventListener(ev, fn) {{ (this._listeners[ev] ||= []).push(fn); }},
+    async dispatch(ev) {{ for (const fn of (this._listeners[ev] || [])) await fn({{ target: this }}); }},
+    appendChild(ch) {{ this.children.push(ch); return ch; }},
+    querySelectorAll() {{ return []; }},
+  }};
+  Object.defineProperty(node, 'innerHTML', {{
+    get() {{ return this._innerHTML; }},
+    set(v) {{ this._innerHTML = String(v); if (v === '') this.children = []; }},
+  }});
+  return node;
+}}
+const panes = [makeNode('div', {{'data-step': '1'}}), makeNode('div', {{'data-step': '2'}}), makeNode('div', {{'data-step': '3'}})];
+const stepBtns = [makeNode('button', {{'data-step': '1'}}), makeNode('button', {{'data-step': '2'}}), makeNode('button', {{'data-step': '3'}})];
+const chips = [
+  makeNode('button', {{'data-cat': 'all', class: 'pb-cat-active'}}),
+  makeNode('button', {{'data-cat': 'quartic'}}),
+  makeNode('button', {{'data-cat': 'graphics'}}),
+];
+const single = {{
+  '.pb-ds-cnt': makeNode('span'),
+  '.pb-sol-cnt': makeNode('span'),
+  '.pb-dom-flt': makeNode('select', {{value: 'all'}}),
+  '.pb-ds-search': makeNode('input', {{value: ''}}),
+  '.pb-ds-tbody': makeNode('tbody'),
+  '.pb-sol-grid': makeNode('div'),
+  '.pb-next-solvers': makeNode('button'),
+  '.pb-back-ds': makeNode('button'),
+  '.pb-run-eval': makeNode('button'),
+  '.pb-eval-status': makeNode('div'),
+  '.pb-exp-results': makeNode('div'),
+  '.pb-opt-sampling': makeNode('select', {{value: 'full'}}),
+  '.pb-opt-eval': makeNode('select', {{value: 'standard'}}),
+  '.pb-opt-timeout': makeNode('input', {{value: '2.0'}}),
+  '.pb-opt-repeats': makeNode('input', {{value: '3'}}),
+}};
+const allMap = {{
+  '.pb-step-pane': panes,
+  '.pb-step-btn': stepBtns,
+  '.pb-cat-chip': chips,
+}};
+global.document = {{
+  createElement(tag) {{ return makeNode(tag); }},
+  getElementById(id) {{
+    if (id !== '{m_eid.group(1)}') return null;
+    return {{
+      querySelector: (sel) => single[sel] || null,
+      querySelectorAll: (sel) => allMap[sel] || [],
+    }};
+  }},
+}};
+let invoked = null;
+global.google = {{
+  colab: {{
+    kernel: {{
+      async invokeFunction(name, args) {{
+        invoked = {{ name, args }};
+        return {{ data: {{ 'application/json': {{ ok: true, html: '<div>EXPLORER_SCORECARD_OK</div>', summary: '1 solver-dataset runs completed' }} }} }};
+      }},
+    }},
+  }},
+}};
+{m_ejs.group(1)}
+(async () => {{
+  const tb = single['.pb-ds-tbody'];
+  if (tb.children.length !== 2) throw new Error('Expected 2 initial rows, got ' + tb.children.length);
+  if (single['.pb-ds-cnt'].textContent !== '1') throw new Error('Expected ds count 1, got ' + single['.pb-ds-cnt'].textContent);
+  if (single['.pb-sol-cnt'].textContent !== '1') throw new Error('Expected sol count 1, got ' + single['.pb-sol-cnt'].textContent);
+
+  // 1. Click category filter chip 'quartic'
+  await chips[1].dispatch('click');
+  if (tb.children.length !== 1 || !tb.children[0].innerHTML.includes('quartic_stress'))
+    throw new Error('Quartic chip filter failed: rows=' + tb.children.length);
+  if (!chips[1].classList.contains('pb-cat-active') || chips[0].classList.contains('pb-cat-active'))
+    throw new Error('Active chip class not updated');
+
+  // 2. Domain filter 'complex' on top of 'quartic' -> 0 rows
+  single['.pb-dom-flt'].value = 'complex';
+  await single['.pb-dom-flt'].dispatch('change');
+  if (tb.children.length !== 0) throw new Error('Domain filter failed: expected 0, got ' + tb.children.length);
+
+  // 3. Reset domain to 'all' + click 'all' chip -> 2 rows, then search 'graphics' -> 1 row
+  single['.pb-dom-flt'].value = 'all';
+  await chips[0].dispatch('click');
+  if (tb.children.length !== 2) throw new Error('Reset to all failed: rows=' + tb.children.length);
+  single['.pb-ds-search'].value = 'graphics';
+  await single['.pb-ds-search'].dispatch('input');
+  if (tb.children.length !== 1 || !tb.children[0].innerHTML.includes('graphics_ray'))
+    throw new Error('Search filter failed: rows=' + tb.children.length);
+
+  // 4. Next: Select Solvers switches to step 2
+  await single['.pb-next-solvers'].dispatch('click');
+  if (panes[1].style.display !== 'block' || panes[0].style.display !== 'none')
+    throw new Error('Step 2 transition failed');
+
+  // 5. Run Evaluation invokes Colab callback and switches to step 3
+  await single['.pb-run-eval'].dispatch('click');
+  await new Promise(r => setTimeout(r, 20));
+  if (!invoked || invoked.name !== 'polybench.test_exp_cb') throw new Error('Explorer invokeFunction not called');
+  const req = JSON.parse(invoked.args[0]);
+  if (req.dataset_ids[0] !== 'quartic_stress' || req.solvers[0].id !== 'numpy_roots')
+    throw new Error('Unexpected explorer payload: ' + invoked.args[0]);
+  if (!single['.pb-exp-results'].innerHTML.includes('EXPLORER_SCORECARD_OK'))
+    throw new Error('Explorer results HTML not injected');
+  if (panes[2].style.display !== 'block') throw new Error('Step 3 transition failed');
+  console.log('COLAB_EXPLORER_E2E_OK');
+}})().catch(e => {{ console.error(e); process.exit(1); }});
+"""
+        exp_sim_file = tmp_path / "sim_colab_explorer.js"
+        exp_sim_file.write_text(exp_harness, encoding="utf-8")
+        exp_sim = subprocess.run([node, str(exp_sim_file)], capture_output=True, text=True)
+        assert exp_sim.returncode == 0 and "COLAB_EXPLORER_E2E_OK" in exp_sim.stdout, (
+            f"Colab Explorer JS simulation failed:\n{exp_sim.stdout}\n{exp_sim.stderr}"
+        )
 
 
 def test_explorer_catalog_latency_distinction_and_issue_bridge(tmp_path: Path):

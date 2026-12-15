@@ -801,10 +801,19 @@ def export_standalone_html(body_html: str, *, title: str = "polybench Report") -
     )
 
 
-def _export_toolbar_html(root_id: str, filename_stem: str, markdown_text: str) -> str:
-    """Render Export Markdown / HTML / PDF buttons plus embedded Markdown payload."""
+def _to_js_literal(obj: Any) -> str:
+    """Serialize any JSON-compatible value into a safe inline JS literal (no <script type=application/json> DOM dependency)."""
+    return (
+        json.dumps(obj)
+        .replace("</", "<\\/")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def _export_toolbar_html(root_id: str, filename_stem: str) -> str:
+    """Render Export Markdown / HTML / PDF buttons (payload lives inside the JS closure, never in <script type=application/json>)."""
     safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", filename_stem).strip("_") or "polybench_report"
-    md_json = json.dumps(markdown_text).replace("</", "<\\/")
     return (
         f"<div class='pb-export-bar pb-no-print' data-root='{root_id}' data-stem='{html.escape(safe_stem)}' "
         "style='display:flex;flex-wrap:wrap;gap:6px;align-items:center;'>"
@@ -815,16 +824,17 @@ def _export_toolbar_html(root_id: str, filename_stem: str, markdown_text: str) -
         "style='padding:4px 10px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:6px;cursor:pointer;font-size:0.76rem;font-weight:600;'>HTML (.html)</button>"
         f"<button type='button' class='pb-exp-pdf' data-root='{root_id}' "
         "style='padding:4px 10px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:6px;cursor:pointer;font-size:0.76rem;font-weight:600;'>PDF (Print)</button>"
-        f"<script type='application/json' class='pb-md-payload'>{md_json}</script>"
         "</div>"
     )
 
 
-def _export_script_snippet(root_id: str, doc_title: str) -> str:
-    title_js = json.dumps(doc_title)
+def _export_script_snippet(root_id: str, doc_title: str, markdown_text: str = "") -> str:
+    title_js = _to_js_literal(doc_title)
+    md_js = _to_js_literal(markdown_text)
     return (
         "(function(){"
         f"var r=document.getElementById('{root_id}');if(!r)return;"
+        f"var mdPayload={md_js};"
         "function dl(name,mime,txt){"
         "  var b=new Blob([txt],{type:mime});var u=URL.createObjectURL(b);"
         "  var a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();"
@@ -832,11 +842,8 @@ def _export_script_snippet(root_id: str, doc_title: str) -> str:
         "}"
         "var bar=r.querySelector('.pb-export-bar[data-root=\"'+r.id+'\"]');if(!bar)return;"
         "var stem=bar.getAttribute('data-stem')||'polybench_report';"
-        "var mdEl=bar.querySelector('.pb-md-payload');"
         "var mdBtn=bar.querySelector('.pb-exp-md');"
-        "if(mdBtn&&mdEl){mdBtn.addEventListener('click',function(){"
-        "  try{dl(stem+'.md','text/markdown;charset=utf-8',JSON.parse(mdEl.textContent));}catch(e){}"
-        "});}"
+        "if(mdBtn){mdBtn.addEventListener('click',function(){dl(stem+'.md','text/markdown;charset=utf-8',mdPayload);});}"
         "var htmlBtn=bar.querySelector('.pb-exp-html');"
         "if(htmlBtn){htmlBtn.addEventListener('click',function(){"
         "  var doc='<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">'"
@@ -1172,8 +1179,8 @@ def render_troubleshooting_html(
     exp_js = ""
     if show_export_bar:
         md_text = export_troubleshooting_markdown(brep, title=title, timeout_cases=timeout_cases)
-        exp_bar = _export_toolbar_html(root_id, title, md_text)
-        exp_js = _export_script_snippet(root_id, title)
+        exp_bar = _export_toolbar_html(root_id, title)
+        exp_js = _export_script_snippet(root_id, title, md_text)
 
     summary_block = (
         "<div style='background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px;'>"
@@ -1437,8 +1444,8 @@ def render_issue_report_html(
     b = run_result.bundle
     root_id = f"pb_iss_{uuid.uuid4().hex[:8]}"
     md_full = export_issue_report_markdown(run_result)
-    exp_bar = _export_toolbar_html(root_id, b.report_title, md_full)
-    exp_js = _export_script_snippet(root_id, b.report_title)
+    exp_bar = _export_toolbar_html(root_id, b.report_title)
+    exp_js = _export_script_snippet(root_id, b.report_title, md_full)
 
     intro_html = ""
     if b.intro_markdown.strip():

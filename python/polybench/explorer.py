@@ -46,6 +46,7 @@ from .notebook import (
     _fmt_sci,
     _render_case_inspector_body,
     _status_pill,
+    _to_js_literal,
 )
 from .runner import BenchmarkReport, DatasetMetrics, Runner, SolverReport
 
@@ -578,8 +579,8 @@ def render_explorer_results_html(
     (with per-case vs batched latency + Issue Bundle checkboxes), Export toolbar, and Create Issue Bundle modal."""
     root_id = f"pb_exp_{uuid.uuid4().hex[:8]}"
     md_full = export_explorer_markdown(run_res)
-    exp_bar = _export_toolbar_html(root_id, "polybench_explorer_report", md_full)
-    exp_js = _export_script_snippet(root_id, "polybench Explorer Report")
+    exp_bar = _export_toolbar_html(root_id, "polybench_explorer_report")
+    exp_js = _export_script_snippet(root_id, "polybench Explorer Report", md_full)
 
     # Build Scorecard rows + Per-Dataset Drilldown panels
     panel_id_map: Dict[Tuple[str, str], str] = {}
@@ -774,7 +775,7 @@ def render_explorer_results_html(
         f"<option value='{html.escape(sn)}'>{html.escape(sn)} ({len(v['cases'])} failed/timed-out)</option>"
         for sn, v in bundle_meta_by_solver.items()
     )
-    bundle_meta_json = json.dumps(bundle_meta_by_solver).replace("</", "<\\/")
+    bundle_meta_js = _to_js_literal(bundle_meta_by_solver)
 
     scorecard_card = (
         "<div style='background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:14px 16px;'>"
@@ -832,7 +833,6 @@ def render_explorer_results_html(
         "<button type='button' class='pb-bm-copy-json' style='padding:6px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;cursor:pointer;font-size:0.79rem;font-weight:600;'>Copy JSON to Clipboard</button>"
         "<button type='button' class='pb-bm-dl-json' style='padding:6px 14px;background:#1d4ed8;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:0.79rem;font-weight:700;'>Download .json Bundle</button>"
         "</div>"
-        f"<script type='application/json' class='pb-bm-meta'>{bundle_meta_json}</script>"
         "</div>"
     )
 
@@ -900,8 +900,7 @@ def render_explorer_results_html(
         "  });"
         "});"
         "var modal=root.querySelector('.pb-bundle-modal');"
-        "var metaEl=root.querySelector('.pb-bm-meta');"
-        "var bmMeta=metaEl?JSON.parse(metaEl.textContent):{};"
+        f"var bmMeta={bundle_meta_js};"
         "function updatePickedCnt(){"
         "  var n=root.querySelectorAll('.pb-pick-fail:checked').length;"
         "  var sp=root.querySelector('.pb-picked-cnt');if(sp)sp.textContent=String(n);"
@@ -975,10 +974,33 @@ def render_explorer_launcher_html(
 ) -> str:
     """Render the interactive 3-step Dataset & Solver Explorer UI (Step 1 Datasets -> Step 2 Solvers -> Step 3 Results)."""
     eid = f"pb_exui_{uuid.uuid4().hex[:8]}"
-    cat_json = json.dumps(list(catalog)).replace("</", "<\\/")
-    sol_json = json.dumps(list(solvers)).replace("</", "<\\/")
+    cat_js = _to_js_literal(list(catalog))
+    sol_js = _to_js_literal(list(solvers))
     js_backend = "true" if has_colab_backend else "false"
-    cb_js = json.dumps(callback_name)
+    cb_js = _to_js_literal(callback_name)
+
+    # Pre-render initial dataset rows in Python so static preview is populated even before JS runs
+    init_ds_rows: List[str] = []
+    for d in catalog:
+        bdg = (
+            f" <span style='background:#e0f2fe;color:#0369a1;padding:1px 5px;border-radius:4px;font-size:0.70rem;font-weight:700;'>{html.escape(str(d.get('precision_badge', '')))}</span>"
+            if d.get("precision_badge")
+            else ""
+        )
+        chk = " checked" if d.get("default_selected") else ""
+        init_ds_rows.append(
+            f"<tr style='border-bottom:1px solid #e2e8f0;'>"
+            f"<td style='padding:6px 8px;'><input type='checkbox' class='pb-ds-cb' data-id='{html.escape(str(d['id']))}'{chk}/></td>"
+            f"<td style='padding:6px 8px;font-family:monospace;font-weight:600;'>{html.escape(str(d['id']))}{bdg}</td>"
+            f"<td style='padding:6px 8px;'><span style='background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:0.74rem;'>{html.escape(str(d['category']))}</span></td>"
+            f"<td style='padding:6px 8px;text-align:right;font-family:monospace;'>{int(d.get('count', 0))}</td>"
+            f"<td style='padding:6px 8px;text-align:center;font-family:monospace;'>{html.escape(str(d.get('degree', '')))}</td>"
+            f"<td style='padding:6px 8px;text-align:center;'>{html.escape(str(d.get('domain', '')))}</td>"
+            f"<td style='padding:6px 8px;color:#475569;'>{html.escape(str(d.get('summary', '')))}</td>"
+            "</tr>"
+        )
+    init_ds_cnt = sum(1 for d in catalog if d.get("default_selected"))
+    init_sol_cnt = sum(1 for s in solvers if s.get("default_checked") and s.get("ready"))
 
     return (
         f"<div id='{eid}' style='font-family:system-ui,-apple-system,sans-serif;color:#0f172a;'>"
@@ -987,9 +1009,9 @@ def render_explorer_launcher_html(
         "<div><h2 style='margin:0;font-size:1.12rem;color:#0f172a;'>polybench Dataset &amp; Solver Explorer</h2>"
         "<div style='font-size:0.81rem;color:#475569;margin-top:2px;'>Select datasets and built-in registry solvers, measure accuracy and latency, drill into any test case, and export findings as an Issue Bundle.</div></div>"
         "<div style='display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:0.79rem;'>"
-        "<button type='button' class='pb-step-btn pb-step-active' data-step='1'>1. Datasets (<span class='pb-ds-cnt'>0</span>)</button>"
+        f"<button type='button' class='pb-step-btn pb-step-active' data-step='1'>1. Datasets (<span class='pb-ds-cnt'>{init_ds_cnt}</span>)</button>"
         "<span style='color:#94a3b8;'>→</span>"
-        "<button type='button' class='pb-step-btn' data-step='2'>2. Solvers (<span class='pb-sol-cnt'>0</span>)</button>"
+        f"<button type='button' class='pb-step-btn' data-step='2'>2. Solvers (<span class='pb-sol-cnt'>{init_sol_cnt}</span>)</button>"
         "<span style='color:#94a3b8;'>→</span>"
         "<button type='button' class='pb-step-btn' data-step='3'>3. Results &amp; Drilldown</button>"
         "</div></div></div>"
@@ -1021,7 +1043,7 @@ def render_explorer_launcher_html(
         "<th style='padding:6px 8px;'>Category</th><th style='padding:6px 8px;text-align:right;'>Test Cases</th>"
         "<th style='padding:6px 8px;text-align:center;'>Degree</th><th style='padding:6px 8px;text-align:center;'>Domain</th>"
         "<th style='padding:6px 8px;'>Description</th></tr></thead>"
-        "<tbody class='pb-ds-tbody'></tbody></table></div>"
+        f"<tbody class='pb-ds-tbody'>{''.join(init_ds_rows)}</tbody></table></div>"
         "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;font-size:0.79rem;'>"
         "<label><strong>Sampling Mode</strong><select class='pb-opt-sampling' style='width:100%;margin-top:3px;padding:6px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#0f172a;'>"
         "<option value='full'>Full dataset</option><option value='sample64'>Sample 64 cases / shard</option><option value='sample256'>Sample 256 cases / shard</option></select></label>"
@@ -1051,8 +1073,6 @@ def render_explorer_launcher_html(
         f"<div class='pb-exp-results'>{initial_results_html}</div>"
         "</div>"
 
-        f"<script type='application/json' class='pb-cat-data'>{cat_json}</script>"
-        f"<script type='application/json' class='pb-sol-data'>{sol_json}</script>"
         f"<style>"
         f"#{eid} .pb-step-btn {{ padding:5px 11px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;color:#0f172a;cursor:pointer;font-weight:600; }}"
         f"#{eid} .pb-step-active {{ background:#1d4ed8;border-color:#1d4ed8;color:#fff; }}"
@@ -1061,8 +1081,8 @@ def render_explorer_launcher_html(
         f"</style>"
         "<script>(function(){"
         f"var root=document.getElementById('{eid}');if(!root)return;"
-        "var catalog=JSON.parse(root.querySelector('.pb-cat-data').textContent);"
-        "var solvers=JSON.parse(root.querySelector('.pb-sol-data').textContent);"
+        f"var catalog={cat_js};"
+        f"var solvers={sol_js};"
         "var selDs={};catalog.forEach(function(d){if(d.default_selected)selDs[d.id]=true;});"
         "var selSol={};solvers.forEach(function(s){if(s.default_checked&&s.ready)selSol[s.id]=true;});"
         "var activeCat='all';"
