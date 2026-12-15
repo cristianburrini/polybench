@@ -16,9 +16,10 @@ See [docs/README.md](docs/README.md) for product documentation (datasets, Python
 - **Universal Generic Adapters (`CallableAdapter`, `SubprocessCliAdapter`, `build_cpp_cli_adapter`)**: Evaluate any solver in Python, any CLI language (C++, Rust, Go, Julia, Fortran, MATLAB) over JSON-lines stdio, or any C++ header library with automatic POSIX `fork()+alarm()` per-case hang isolation.
 - **Community Solver Registry ([`adapters/registry.json`](adapters/registry.json))**: Alphabetical catalog of optional MIT adapter wrappers (`eigen3`, `ferrari`, `gsl`, `mpsolve`, `numpy`, `polypp`, `scipy`, `yuksel`) with license, website, download/install, and capability metadata.
 - **Interactive Notebooks ([`notebooks/`](notebooks/))**:
+  - [dataset_solver_explorer.ipynb](notebooks/dataset_solver_explorer.ipynb) — interactive 3-step Dataset & Solver Explorer (browse 51 shards, compare built-in solvers on latency & accuracy, drill into any case, and export failures as an Issue Bundle)
   - [issue_report.ipynb](notebooks/issue_report.ipynb) — generic multi-issue report runner accepting off-band JSON bundles or `pbissue1:...` tokens with 3-level Issue → Dataset → Case drilldown
   - [01_api_and_case_analysis.ipynb](notebooks/01_api_and_case_analysis.ipynb) — hands-on Python API demo (single case, dataset subset, custom adapters, and matplotlib diagnostics)
-  - [polybench_workbench.ipynb](notebooks/polybench_workbench.ipynb) — multi-solver evaluation workbench and Solver Registry explorer
+  - [polybench_workbench.ipynb](notebooks/polybench_workbench.ipynb) — code-first multi-solver evaluation workbench and Solver Registry explorer
 
 ## Quick Start
 
@@ -29,7 +30,7 @@ include(FetchContent)
 FetchContent_Declare(
   polybench
   GIT_REPOSITORY https://github.com/cristianburrini/polybench.git
-  GIT_TAG v1.7.0
+  GIT_TAG v1.8.0
 )
 FetchContent_MakeAvailable(polybench)
 target_link_libraries(my_eval PRIVATE polybench::polybench)

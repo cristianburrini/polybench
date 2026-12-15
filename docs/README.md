@@ -16,9 +16,10 @@
 
 | Notebook | Purpose | Colab |
 | :--- | :--- | :--- |
+| **[`notebooks/dataset_solver_explorer.ipynb`](../notebooks/dataset_solver_explorer.ipynb)** | Interactive 3-step Dataset & Solver Explorer: browse 51 shards, compare built-in solvers on latency & error rate, drill into cases, and build Issue Bundles | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/dataset_solver_explorer.ipynb) |
+| **[`notebooks/issue_report.ipynb`](../notebooks/issue_report.ipynb)** | Generic multi-issue bug report runner accepting an off-band `.json` bundle or `pbissue1:` token via drag-and-drop or textarea | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/issue_report.ipynb) |
 | **[`notebooks/01_api_and_case_analysis.ipynb`](../notebooks/01_api_and_case_analysis.ipynb)** | Hands-on API demo: querying shards, running a solver on a single case vs. subset vs. full dataset, custom adapters, and matplotlib diagnostics | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/01_api_and_case_analysis.ipynb) |
-| **[`notebooks/polybench_workbench.ipynb`](../notebooks/polybench_workbench.ipynb)** | Interactive multi-solver evaluation workbench with Solver Registry and Dataset → Test Case drilldown | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/polybench_workbench.ipynb) |
-| **[`notebooks/issue_report.ipynb`](../notebooks/issue_report.ipynb)** | Generic, reusable multi-issue bug report runner accepting an off-band JSON bundle, compact `pbissue1:` token, file upload, or URL | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/issue_report.ipynb) |
+| **[`notebooks/polybench_workbench.ipynb`](../notebooks/polybench_workbench.ipynb)** | Code-first multi-solver evaluation workbench with Solver Registry and Dataset → Test Case drilldown | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/polybench_workbench.ipynb) |
 
 ## Architecture Overview
 

@@ -58,6 +58,7 @@ class CaseResult:
     timed_out: bool = False
     status: str = "PASS"  # "PASS", "HANG", "NREAL_MISMATCH", "ACCURACY_FAIL"
     reasons: List[str] = field(default_factory=list)
+    latency_ns: Optional[float] = None  # None for batched/vectorized solvers; finite ns for scalar/CLI solvers
 
 
 @dataclass

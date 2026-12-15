@@ -50,6 +50,7 @@ from .format import (
     write_pbench_file,
 )
 from . import dashboard
+from . import explorer
 from . import issue_report
 from . import notebook
 from .issue_report import (
@@ -74,7 +75,7 @@ from .adapters_generic import (
 from .manifest import DatasetStore, ManifestEntry, build_manifest_from_dir
 from .runner import BenchmarkReport, GatePolicy, Runner, SolverReport, SplitMix64
 
-__version__ = "1.7.2"
+__version__ = "1.8.0"
 
 __all__ = [
     "__version__",
@@ -127,6 +128,7 @@ __all__ = [
     "BenchmarkReport",
     "SplitMix64",
     "dashboard",
+    "explorer",
     "issue_report",
     "notebook",
     "SolverSpec",

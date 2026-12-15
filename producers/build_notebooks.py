@@ -59,6 +59,43 @@ def _colab_bootstrap_code(*, need_matplotlib: bool = False, load_store: bool = F
     )
 
 
+def build_explorer_notebook() -> Path:
+    colab_url = (
+        "https://colab.research.google.com/github/cristianburrini/polybench/"
+        "blob/master/notebooks/dataset_solver_explorer.ipynb"
+    )
+    cells = [
+        nbf.v4.new_markdown_cell(
+            f"# `polybench` Dataset & Solver Explorer\n\n"
+            f"[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)]({colab_url})\n\n"
+            "Interactive evaluation and bug-discovery tool built on [`polybench`](https://github.com/cristianburrini/polybench) (MIT).\n\n"
+            "### How to Use\n"
+            "1. Click **Runtime → Run all** to open the 3-step Explorer UI below.\n"
+            "2. **Step 1 (Datasets):** filter the 51 curated 256-bit dual-oracle shards by category, domain, or search term, check the shards you want, and pick Sampling & Evaluation Mode.\n"
+            "3. **Step 2 (Solvers):** select one or more built-in registry solvers to compare side-by-side.\n"
+            "4. **Step 3 (Results & Drilldown):** inspect the comparative performance & accuracy scorecard (error rate, aggregate median/P90/P99 latency, throughput), click any dataset to browse test cases (with exact in-process per-case latency for scalar/C++ CLI solvers), click any Test Case ID for Algebraic / Python / C++ views and plots, and click **Create Issue Bundle** to package discovered failures for [`issue_report.ipynb`](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/issue_report.ipynb)."
+        ),
+        nbf.v4.new_code_cell(_colab_bootstrap_code(need_matplotlib=False, load_store=True)),
+        nbf.v4.new_code_cell(
+            "pb.explorer.show_dataset_solver_explorer(store, repo_root=REPO_ROOT)\n"
+        ),
+        nbf.v4.new_markdown_cell(
+            "---\n\n"
+            "### Further Analysis & Documentation\n\n"
+            "- **[Documentation Hub](https://github.com/cristianburrini/polybench/blob/master/docs/README.md)** · "
+            "**[Dataset Catalog (51 shards)](https://github.com/cristianburrini/polybench/blob/master/docs/datasets.md)** · "
+            "**[Python API](https://github.com/cristianburrini/polybench/blob/master/docs/api_python.md)** · "
+            "**[C++ API](https://github.com/cristianburrini/polybench/blob/master/docs/api_cpp.md)**\n"
+            "- **[Multi-Issue Bug Report Runner (Colab)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/issue_report.ipynb)** — open exported `.json` Issue Bundles to share & verify fixes\n"
+            "- **[API & Custom Case Analysis Demo (Colab)](https://colab.research.google.com/github/cristianburrini/polybench/blob/master/notebooks/01_api_and_case_analysis.ipynb)**"
+        ),
+    ]
+    out = NB_DIR / "dataset_solver_explorer.ipynb"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    nbf.write(_make_nb(cells), out)
+    return out
+
+
 def build_issue_report_notebook() -> Path:
     colab_url = (
         "https://colab.research.google.com/github/cristianburrini/polybench/"
@@ -299,7 +336,8 @@ def build_workbench_notebook() -> Path:
 
 
 if __name__ == "__main__":
+    p0 = build_explorer_notebook()
     p1 = build_issue_report_notebook()
     p2 = build_api_demo_notebook()
     p3 = build_workbench_notebook()
-    print(f"Generated:\n  - {p1}\n  - {p2}\n  - {p3}")
+    print(f"Generated:\n  - {p0}\n  - {p1}\n  - {p2}\n  - {p3}")

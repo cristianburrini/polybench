@@ -360,6 +360,12 @@ def _capture_case_results(
         else:
             status = "PASS"
 
+        lat_ns: Optional[float] = None
+        if not timed_out and resp.case_latency_ns is not None and i < len(resp.case_latency_ns):
+            lv = float(resp.case_latency_ns[i])
+            if math.isfinite(lv) and lv >= 0.0:
+                lat_ns = lv
+
         results.append(
             CaseResult(
                 case_id=cid,
@@ -378,6 +384,7 @@ def _capture_case_results(
                 timed_out=timed_out,
                 status=status,
                 reasons=reasons,
+                latency_ns=lat_ns,
             )
         )
     return results

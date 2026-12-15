@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -128,12 +129,16 @@ class CallableAdapter(SolverAdapter):
 
         if self._real_only:
             resp.nreal = np.zeros(req.num_polys, dtype=np.int32)
+        lat = np.full(req.num_polys, np.nan, dtype=np.float64)
 
         for m in range(req.num_lanes):
             for t, c in enumerate(req.lane(m)):
                 idx = resp.poly_index(m, t)
                 deg = len(c) - 1
+                t0 = time.perf_counter_ns()
                 res = self._fn(c)
+                t1 = time.perf_counter_ns()
+                lat[idx] = float(t1 - t0)
                 if isinstance(res, tuple) and len(res) == 2:
                     r_raw, nr = res
                     nr_i = max(0, min(deg, int(nr)))
@@ -156,6 +161,7 @@ class CallableAdapter(SolverAdapter):
                         resp.roots[idx] = r_arr[:deg]
                         if resp.nreal is not None:
                             resp.nreal[idx] = int(np.sum(np.abs(r_arr[:deg].imag) <= 1e-12 * np.maximum(1.0, np.abs(r_arr[:deg].real))))
+        resp.case_latency_ns = lat
         return SolveStatus.OK
 
 
@@ -264,6 +270,7 @@ class SubprocessCliAdapter(SolverAdapter):
 
         if self._real_only:
             resp.nreal = np.zeros(req.num_polys, dtype=np.int32)
+        lat = np.full(req.num_polys, np.nan, dtype=np.float64)
 
         proc = self._spawn()
         try:
@@ -290,17 +297,20 @@ class SubprocessCliAdapter(SolverAdapter):
                     if proc.poll() is not None:
                         proc = self._spawn()
                     assert proc.stdin is not None
+                    t_req0 = time.perf_counter_ns()
                     try:
                         proc.stdin.write(payload)
                         proc.stdin.flush()
                     except BrokenPipeError:
                         proc = self._spawn()
                         assert proc.stdin is not None
+                        t_req0 = time.perf_counter_ns()
                         proc.stdin.write(payload)
                         proc.stdin.flush()
 
                     # Allow slight extra grace beyond inner alarm() if worker uses fork+alarm
                     line = self._readline_with_timeout(proc, self._timeout_s + 0.5)
+                    t_req1 = time.perf_counter_ns()
                     if not line:
                         try:
                             proc.kill()
@@ -345,6 +355,10 @@ class SubprocessCliAdapter(SolverAdapter):
                     if resp.nreal is not None:
                         nr = obj.get("nreal", len(raw_roots))
                         resp.nreal[idx] = max(0, min(deg, int(nr)))
+                    if "solve_ns" in obj and obj["solve_ns"] is not None:
+                        lat[idx] = float(obj["solve_ns"])
+                    else:
+                        lat[idx] = float(t_req1 - t_req0)
         finally:
             try:
                 if proc.stdin:
@@ -355,12 +369,14 @@ class SubprocessCliAdapter(SolverAdapter):
                     proc.kill()
                 except Exception:
                     pass
+        resp.case_latency_ns = lat
         return SolveStatus.OK
 
 
 _CPP_JSONL_HARNESS_TEMPLATE = r"""
 // Auto-generated polybench cached C++ JSONL troubleshooting harness (MIT)
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -422,6 +438,7 @@ static bool parse_cmplx_array(const std::string& line, std::vector<std::complex<
 
 struct SolveOut {
     int nreal = 0;
+    double solve_ns = 0.0;
     std::vector<std::complex<double>> roots;
 };
 
@@ -436,7 +453,8 @@ static SolveOut user_solve(int degree, bool is_complex,
 }
 
 static void emit_json(const SolveOut& res) {
-    std::cout << "{\"status\":\"ok\",\"nreal\":" << res.nreal << ",\"roots\":[";
+    std::cout << "{\"status\":\"ok\",\"nreal\":" << res.nreal
+              << ",\"solve_ns\":" << std::setprecision(9) << res.solve_ns << ",\"roots\":[";
     std::cout << std::setprecision(17);
     for (std::size_t i = 0; i < res.roots.size(); ++i) {
         if (i) std::cout << ",";
@@ -492,15 +510,19 @@ int main(int argc, char** argv) {
         if (pid == 0) {
             close(pipefd[0]);
             alarm(timeout_sec);
+            auto t0 = std::chrono::steady_clock::now();
             auto res = pb_bridge::user_solve(deg, is_complex, c_real, c_cmplx);
+            auto t1 = std::chrono::steady_clock::now();
+            double solve_ns = std::chrono::duration<double, std::nano>(t1 - t0).count();
             int nr = res.nreal;
             int cnt = static_cast<int>(res.roots.size());
-            std::vector<double> buf(static_cast<std::size_t>(2 + 2 * cnt));
+            std::vector<double> buf(static_cast<std::size_t>(3 + 2 * cnt));
             buf[0] = static_cast<double>(nr);
             buf[1] = static_cast<double>(cnt);
+            buf[2] = solve_ns;
             for (int k = 0; k < cnt; ++k) {
-                buf[static_cast<std::size_t>(2 + 2 * k)] = res.roots[static_cast<std::size_t>(k)].real();
-                buf[static_cast<std::size_t>(2 + 2 * k + 1)] = res.roots[static_cast<std::size_t>(k)].imag();
+                buf[static_cast<std::size_t>(3 + 2 * k)] = res.roots[static_cast<std::size_t>(k)].real();
+                buf[static_cast<std::size_t>(3 + 2 * k + 1)] = res.roots[static_cast<std::size_t>(k)].imag();
             }
             ssize_t w = write(pipefd[1], buf.data(), buf.size() * sizeof(double));
             (void)w;
@@ -519,27 +541,31 @@ int main(int argc, char** argv) {
             }
             continue;
         }
-        std::vector<double> buf(static_cast<std::size_t>(2 + 2 * deg), 0.0);
+        std::vector<double> buf(static_cast<std::size_t>(3 + 2 * deg), 0.0);
         ssize_t nread = read(pipefd[0], buf.data(), buf.size() * sizeof(double));
         close(pipefd[0]);
-        if (nread < static_cast<ssize_t>(2 * sizeof(double))) {
+        if (nread < static_cast<ssize_t>(3 * sizeof(double))) {
             std::cout << "{\"status\":\"error\",\"reason\":\"short_read\"}\n" << std::flush;
             continue;
         }
         pb_bridge::SolveOut res;
         res.nreal = static_cast<int>(buf[0]);
         int cnt = std::min(deg, std::max(0, static_cast<int>(buf[1])));
+        res.solve_ns = buf[2];
         res.roots.resize(static_cast<std::size_t>(deg), {0.0, 0.0});
         for (int k = 0; k < cnt; ++k) {
             res.roots[static_cast<std::size_t>(k)] = {
-                buf[static_cast<std::size_t>(2 + 2 * k)],
-                buf[static_cast<std::size_t>(2 + 2 * k + 1)]
+                buf[static_cast<std::size_t>(3 + 2 * k)],
+                buf[static_cast<std::size_t>(3 + 2 * k + 1)]
             };
         }
         pb_bridge::emit_json(res);
 #else
         (void)timeout_sec;
+        auto t0 = std::chrono::steady_clock::now();
         auto res = pb_bridge::user_solve(deg, is_complex, c_real, c_cmplx);
+        auto t1 = std::chrono::steady_clock::now();
+        res.solve_ns = std::chrono::duration<double, std::nano>(t1 - t0).count();
         pb_bridge::emit_json(res);
 #endif
     }

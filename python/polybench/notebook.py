@@ -83,6 +83,20 @@ def show_solver_registry(registry_path: Optional[Union[str, Path]] = None) -> No
     _display_html(render_solver_registry_html(registry_path))
 
 
+def _fmt_latency(ns: Optional[float], timed_out: bool = False, timeout_s: float = 2.0) -> str:
+    if timed_out:
+        return f"> {timeout_s:.2g} s (timeout)"
+    if ns is None or not math.isfinite(ns):
+        return "batched (see aggregate)"
+    if ns < 1_000.0:
+        return f"{ns:.0f} ns"
+    if ns < 1_000_000.0:
+        return f"{ns / 1_000.0:.2f} µs"
+    if ns < 1_000_000_000.0:
+        return f"{ns / 1_000_000.0:.2f} ms"
+    return f"{ns / 1_000_000_000.0:.2f} s"
+
+
 def _fmt_sci(v: Optional[float]) -> str:
     if v is None:
         return "—"
@@ -599,6 +613,7 @@ def _render_case_inspector_body(
         f"<span><strong>Degree:</strong> {case.degree}</span>"
         f"<span title='Ratio max|c_k| / |c_D| measuring coefficient dynamic range'><strong>Coefficient Scale Ratio:</strong> <code>{scale_str}</code></span>"
         f"<span><strong>Real Roots (Solver / Expected):</strong> <code>{html.escape(nr_str)}</code></span>"
+        f"<span><strong>Case Latency:</strong> <code>{html.escape(_fmt_latency(case.latency_ns, case.timed_out))}</code></span>"
         f"<span title='Max normalized residual |P(z)| / sum(|c_k| |z|^k)'><strong>Backward Error (Residual):</strong> <code>{_fmt_sci(case.bwd_err)}</code></span>"
         f"<span title='Max distance from expected 256-bit reference roots'><strong>Root Error (vs. Reference):</strong> <code>{_fmt_sci(case.fwd_err)}</code></span>"
         f"<span><strong>Coefficient Hash:</strong> <code>{html.escape(case.coeff_hash)}</code></span>"

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import IntEnum, IntFlag
+import time
 from typing import Any, List, Optional, Tuple
 
 import numpy as np
@@ -178,6 +179,7 @@ class MultiLaneResponse:
         self.has_interval_roots: bool = False
         self.first_root: Optional[np.ndarray] = None
         self.hit_mask: Optional[np.ndarray] = None
+        self.case_latency_ns: Optional[np.ndarray] = None
 
     def poly_index(self, m: int, t: int) -> int:
         return int(self.lane_offsets[m]) + t
@@ -259,10 +261,17 @@ class ScalarLaneAdapter(SolverAdapter):
         raise NotImplementedError
 
     def solve(self, req: MultiLaneRequest, resp: MultiLaneResponse) -> SolveStatus:
+        lat = np.full(req.num_polys, np.nan, dtype=np.float64)
         for m in range(req.num_lanes):
             lane_polys = req.lane(m)
             for t, c in enumerate(lane_polys):
-                resp.roots[resp.poly_index(m, t)] = np.asarray(self.solve_one(c, req), dtype=np.complex128)
+                idx = resp.poly_index(m, t)
+                t0 = time.perf_counter_ns()
+                r = self.solve_one(c, req)
+                t1 = time.perf_counter_ns()
+                resp.roots[idx] = np.asarray(r, dtype=np.complex128)
+                lat[idx] = float(t1 - t0)
+        resp.case_latency_ns = lat
         return SolveStatus.OK
 
 

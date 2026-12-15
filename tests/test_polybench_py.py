@@ -565,6 +565,11 @@ def test_build_cpp_cli_adapter_and_posix_hang_isolation(tmp_path: Path):
     assert abs(resp.roots[0][0].real - (-2.0)) < 1e-14
     assert np.all(np.isnan(resp.roots[1].real))
     assert abs(resp.roots[2][1].real - 3.0) < 1e-14
+    # Exact in-process C++ per-case latency must be recorded for completed cases and NaN on hung case
+    assert resp.case_latency_ns is not None
+    assert np.isfinite(resp.case_latency_ns[0]) and resp.case_latency_ns[0] >= 0.0
+    assert np.isnan(resp.case_latency_ns[1])
+    assert np.isfinite(resp.case_latency_ns[2]) and resp.case_latency_ns[2] >= 0.0
 
 
 def test_notebook_html_and_plot_diagnostics(tmp_path: Path):
@@ -643,6 +648,7 @@ def test_executed_notebooks_and_docs_valid():
         assert dp.is_file() and dp.stat().st_size > 500, f"Missing or empty doc: {dp}"
 
     nb_specs = [
+        (repo_root / "notebooks" / "dataset_solver_explorer.ipynb", ["pb-ds-tbody", "pb-sol-grid", "pb-run-eval"]),
         (repo_root / "notebooks" / "issue_report.ipynb", ["pb-dropzone", "<textarea", "pb-run-btn"]),
         (repo_root / "notebooks" / "01_api_and_case_analysis.ipynb", ["pb-ds-panel", "pb-case", "pb-tab-card", "pb-export-bar", "<svg "]),
         (repo_root / "notebooks" / "polybench_workbench.ipynb", ["pb-ds-panel", "pb-case", "pb-tab-card", "pb-export-bar", "<svg "]),
@@ -757,6 +763,7 @@ def test_colab_bootstrap_updates_existing_clone_and_reloads():
     re-running a newer notebook must update the clone and purge stale sys.modules entries."""
     repo_root = Path(__file__).resolve().parent.parent
     for rel in (
+        "notebooks/dataset_solver_explorer.ipynb",
         "notebooks/issue_report.ipynb",
         "notebooks/01_api_and_case_analysis.ipynb",
         "notebooks/polybench_workbench.ipynb",
@@ -800,13 +807,26 @@ def test_all_generated_html_javascript_valid_syntax(tmp_path: Path):
     })
     run_res = pb.run_issue_bundle(bundle, store)
 
+    exp_res = pb.explorer.run_explorer_evaluation(
+        store, ["js_q"], [{"id": "numpy"}, {"id": "numpy_roots"}],
+        sampling="full", eval_mode="standard", repeats=1, repo_root=repo_root,
+    )
     blobs = [
         ("loader_colab", pb.notebook.render_issue_loader_html(has_colab_backend=True)),
         ("loader_static", pb.notebook.render_issue_loader_html(has_colab_backend=False)),
+        ("explorer_launcher_colab", pb.explorer.render_explorer_launcher_html(
+            pb.explorer.list_dataset_catalog(store), pb.explorer.detect_registry_solvers(repo_root), has_colab_backend=True
+        )),
+        ("explorer_results", pb.explorer.render_explorer_results_html(exp_res)),
         ("troubleshooting", pb.notebook.render_troubleshooting_html(rep, title="JS Dash")),
         ("issue_report", pb.notebook.render_issue_report_html(run_res)),
     ]
-    for rel in ("notebooks/issue_report.ipynb", "notebooks/01_api_and_case_analysis.ipynb", "notebooks/polybench_workbench.ipynb"):
+    for rel in (
+        "notebooks/dataset_solver_explorer.ipynb",
+        "notebooks/issue_report.ipynb",
+        "notebooks/01_api_and_case_analysis.ipynb",
+        "notebooks/polybench_workbench.ipynb",
+    ):
         nb = json.loads((repo_root / rel).read_text(encoding="utf-8"))
         joined = "\n".join(
             "".join(o["data"]["text/html"]) if isinstance(o["data"]["text/html"], list) else o["data"]["text/html"]
@@ -892,6 +912,63 @@ global.google = {{
         sim_file.write_text(harness, encoding="utf-8")
         sim = subprocess.run([node, str(sim_file)], capture_output=True, text=True)
         assert sim.returncode == 0 and "COLAB_LOADER_E2E_OK" in sim.stdout, f"Colab JS simulation failed:\n{sim.stdout}\n{sim.stderr}"
+
+
+def test_explorer_catalog_latency_distinction_and_issue_bridge(tmp_path: Path):
+    """Verify Dataset & Solver Explorer catalog (no redundant oracle column), scalar vs batched latency,
+    Markdown/HTML rendering, and Issue Bundle bridge."""
+    repo_root = Path(__file__).resolve().parent.parent
+    shard = tmp_path / "exp_q.pbench"
+    _make_quad_shard(shard, "exp_q", lanes=4, steps=1, exact_bits=53)
+    mpath = tmp_path / "manifest.json"
+    assert cli_main(["index", "build", "--dir", str(tmp_path), "--name", "exp-v1", "--output", str(mpath)]) == 0
+    store = pb.DatasetStore.from_manifests([mpath])
+
+    cat = pb.explorer.list_dataset_catalog(store)
+    assert len(cat) == 1 and cat[0]["id"] == "exp_q"
+    sols = pb.explorer.detect_registry_solvers(repo_root)
+    sol_ids = {s["id"] for s in sols}
+    assert {"numpy", "numpy_roots", "ferrari", "yuksel"}.issubset(sol_ids)
+
+    launcher_html = pb.explorer.render_explorer_launcher_html(cat, sols, has_colab_backend=True)
+    assert "Precision / Oracle" not in launcher_html
+    assert "256-bit dual-oracle" in launcher_html
+
+    res = pb.explorer.run_explorer_evaluation(
+        store,
+        ["exp_q"],
+        [{"id": "numpy"}, {"id": "numpy_roots"}],
+        sampling="full",
+        eval_mode="standard",
+        repeats=2,
+        repo_root=repo_root,
+    )
+    by_sid = {r.solver_id: r for r in res.rows}
+    assert by_sid["numpy"].timing_kind == "batched_aggregate"
+    assert by_sid["numpy_roots"].timing_kind == "per_case_in_process"
+
+    sr_batched = next(s for s in res.report.solvers if s.metadata.name == "numpy-batched-eigvals")
+    sr_scalar = next(s for s in res.report.solvers if s.metadata.name == "numpy-roots")
+    assert all(c.latency_ns is None for c in sr_batched.datasets[0].case_results)
+    assert all(c.latency_ns is not None and c.latency_ns >= 0.0 for c in sr_scalar.datasets[0].case_results)
+
+    res_html = pb.explorer.render_explorer_results_html(res)
+    for tok in ("Comparative Performance &amp; Accuracy Scorecard", "Median Latency", "P90 / P99 Latency",
+                "Throughput", "batched (see aggregate)", "Create Issue Bundle", "Markdown (.md)", "pb-tab-card", "<svg "):
+        assert tok in res_html
+
+    md_doc = pb.explorer.export_explorer_markdown(res)
+    assert "## Comparative Performance & Accuracy Scorecard" in md_doc
+    assert "batched (see aggregate)" in md_doc
+
+    # Inject a failing case status and verify Issue Bundle bridge generates a valid reloadable bundle
+    sr_scalar.datasets[0].case_results[0].status = "ACCURACY_FAIL"
+    bundle = pb.explorer.build_issue_bundle_from_explorer(
+        res, solver_name=sr_scalar.metadata.name, selected_case_ids=[sr_scalar.datasets[0].case_results[0].case_id]
+    )
+    decoded = pb.load_issue_bundle(bundle.to_token())
+    assert len(decoded.issues) == 1 and decoded.issues[0].category == "ACCURACY"
+
 
 
 

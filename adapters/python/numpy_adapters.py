@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import polybench as pb
 
@@ -96,18 +98,26 @@ class ScipyCompanionAdapter(pb.SolverAdapter):
         return np.asarray(eigvals(comp, check_finite=False), dtype=np.complex128)
 
     def solve(self, req: pb.MultiLaneRequest, resp: pb.MultiLaneResponse) -> pb.SolveStatus:
+        lat = np.full(req.num_polys, np.nan, dtype=np.float64)
         if req.degree <= 0:
             for m in range(req.num_lanes):
                 for t, c in enumerate(req.lane(m)):
-                    resp.roots[resp.poly_index(m, t)] = self._solve_one(c, req.is_complex)
+                    idx = resp.poly_index(m, t)
+                    t0 = time.perf_counter_ns()
+                    resp.roots[idx] = self._solve_one(c, req.is_complex)
+                    lat[idx] = float(time.perf_counter_ns() - t0)
+            resp.case_latency_ns = lat
             return pb.SolveStatus.OK
 
         fv = req.flat_view()  # (D+1, N)
         n = fv.shape[1]
         out = np.empty((n, req.degree), dtype=np.complex128)
         for j in range(n):
+            t0 = time.perf_counter_ns()
             out[j] = self._solve_one(fv[:, j], req.is_complex)
+            lat[j] = float(time.perf_counter_ns() - t0)
         resp.set_flat_roots(out)
+        resp.case_latency_ns = lat
         return pb.SolveStatus.OK
 
 
