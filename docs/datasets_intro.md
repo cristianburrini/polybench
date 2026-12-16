@@ -1,0 +1,3 @@
+`polybench` organizes benchmark polynomials into a **federation of curated, mathematically certified `.pbench` / `.pbench.gz` shards** rather than one monolithic dataset. Each shard carries structured metadata (tags, degree bounds, numeric encoding, oracle precision, sampling policy, SHA-256 `cert_hash`) and a unique `case_id` (`<dataset_id>/<local_id>`) plus a 64-bit FNV-1a `coeff_hash` for every polynomial.
+
+> For conceptual background on the dual-oracle model, exactness invariants, Option B hybrid soak architecture, and offline Vieta certification, see [`docs/concepts.md`](concepts.md). For CLI usage (`fetch`, `certify`, `catalog docs`, `inspect`), see [`docs/cli_tools.md`](cli_tools.md).

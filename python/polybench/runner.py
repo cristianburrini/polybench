@@ -34,6 +34,7 @@ from .evaluators import (
     IEvaluator,
     IntervalRealRootEvaluator,
     PerformanceEvaluator,
+    ProceduralGraphicsSanityEvaluator,
     RealRootEvaluator,
     TimingStats,
     WarmStartEvaluator,
@@ -402,6 +403,7 @@ class Runner:
                 CertificationSoundnessEvaluator(),
                 DiagnosticsCalibrationEvaluator(),
                 WarmStartEvaluator(),
+                ProceduralGraphicsSanityEvaluator(),
                 PerformanceEvaluator(),
             ]
         else:
@@ -532,6 +534,15 @@ class Runner:
                 samples.append(dt_ns / (ds.num_polys * inner_iters))
             samples.sort()
             med = float(np.median(samples))
+            elem_b = 4 if meta.coeff_type.name == "FP32" else 8
+            coeff_mult = 2 if ds.header.is_complex_coeffs else 1
+            in_b = int(ds.header.total_coeffs) * elem_b * coeff_mult
+            if eval_mode == EvalMode.FIRST_ROOT:
+                out_b = ds.num_polys * (elem_b + 1)
+            elif eval_mode in (EvalMode.REAL_ONLY, EvalMode.REAL_INTERVAL):
+                out_b = int(ds.header.total_roots) * elem_b + ds.num_polys * 4
+            else:
+                out_b = int(ds.header.total_roots) * elem_b * 2
             timing = TimingStats(
                 ns_per_poly_median=med,
                 ns_per_poly_p90=float(np.quantile(samples, 0.90)),
@@ -540,6 +551,7 @@ class Runner:
                 ns_per_poly_min=float(samples[0]),
                 mpolys_per_sec=(1000.0 / med) if med > 0 else 0.0,
                 timed_window_ms=total_window_ms,
+                working_set_bytes=in_b + out_b,
                 inner_iters=inner_iters,
                 repeats=reps,
             )
@@ -623,3 +635,119 @@ class Runner:
         mode = str(kwargs.get("mode", "full"))
         solvers = [self.run_solver(a, datasets, **kwargs) for a in adapters]
         return BenchmarkReport(seed=seed, mode=mode, solvers=solvers)
+
+    def compare_streaming(
+        self,
+        store: Any,
+        entries: Sequence[Any],
+        adapters: Sequence[SolverAdapter],
+        **kwargs: Any,
+    ) -> BenchmarkReport:
+        """Bounded-RAM streaming runner: loads one shard (.pbench/.pbench.gz) at a time."""
+        from .format import read_pbench_file
+
+        seed = int(kwargs.get("seed", 0x20261213))
+        mode = str(kwargs.get("mode", "full"))
+        solvers = [
+            SolverReport(
+                metadata=a.metadata(),
+                datasets=[],
+                by_tag={},
+                global_metrics={},
+                failures=[],
+                passed=True,
+            )
+            for a in adapters
+        ]
+        for entry in entries:
+            path = store.resolve_and_fetch(entry)
+            ds = read_pbench_file(path)
+            ds.meta.setdefault("sampling_policy", entry.sampling_policy)
+            ds.meta.setdefault("default_sample_count", entry.default_sample_count)
+            ds.meta.setdefault("tags", entry.tags)
+            for si, adapter in enumerate(adapters):
+                part = self.run_solver(adapter, [ds], **kwargs)
+                dst = solvers[si]
+                if not part.passed:
+                    dst.passed = False
+                dst.datasets.extend(part.datasets)
+                dst.failures.extend(part.failures)
+            del ds
+
+        for rep in solvers:
+            glob: Dict[str, float] = {}
+            for ev in self.evaluators:
+                ev.aggregate(rep.datasets, glob)
+            rep.global_metrics = glob
+            tag_buckets: Dict[str, List[DatasetMetrics]] = {}
+            for dm in rep.datasets:
+                if dm.skipped:
+                    continue
+                for t in dm.tags:
+                    tag_buckets.setdefault(t, []).append(dm)
+            by_tag: Dict[str, Dict[str, float]] = {}
+            for t, bucket in tag_buckets.items():
+                agg: Dict[str, float] = {}
+                for ev in self.evaluators:
+                    ev.aggregate(bucket, agg)
+                by_tag[t] = agg
+            rep.by_tag = by_tag
+        return BenchmarkReport(seed=seed, mode=mode, solvers=solvers)
+
+    def run_procedural_soak(
+        self,
+        adapters: Sequence[SolverAdapter],
+        spec: Any,
+        *,
+        chunk_lanes: int = 65536,
+        **kwargs: Any,
+    ) -> BenchmarkReport:
+        """Chunked deterministic procedural soak runner (zero disk footprint)."""
+        from dataclasses import replace
+        from .generators import generate_procedural_dataset
+
+        step = max(1, int(chunk_lanes))
+        solvers = [
+            SolverReport(
+                metadata=a.metadata(),
+                datasets=[],
+                by_tag={},
+                global_metrics={},
+                failures=[],
+                passed=True,
+            )
+            for a in adapters
+        ]
+        for off in range(0, int(spec.count), step):
+            chunk = replace(spec, lane_offset=int(spec.lane_offset) + off, count=min(step, int(spec.count) - off))
+            ds = generate_procedural_dataset(chunk)
+            if int(spec.count) > step:
+                ds.meta["dataset_id"] = f"{ds.dataset_id}_chunk{off // step}"
+            for si, adapter in enumerate(adapters):
+                part = self.run_solver(adapter, [ds], **kwargs)
+                dst = solvers[si]
+                if not part.passed:
+                    dst.passed = False
+                dst.datasets.extend(part.datasets)
+                dst.failures.extend(part.failures)
+            del ds
+
+        for rep in solvers:
+            glob: Dict[str, float] = {}
+            for ev in self.evaluators:
+                ev.aggregate(rep.datasets, glob)
+            rep.global_metrics = glob
+            tag_buckets: Dict[str, List[DatasetMetrics]] = {}
+            for dm in rep.datasets:
+                if dm.skipped:
+                    continue
+                for t in dm.tags:
+                    tag_buckets.setdefault(t, []).append(dm)
+            by_tag: Dict[str, Dict[str, float]] = {}
+            for t, bucket in tag_buckets.items():
+                agg: Dict[str, float] = {}
+                for ev in self.evaluators:
+                    ev.aggregate(bucket, agg)
+                by_tag[t] = agg
+            rep.by_tag = by_tag
+        return BenchmarkReport(seed=int(spec.seed), mode="procedural_soak", solvers=solvers)

@@ -3,6 +3,7 @@
 // polybench: Zero-dependency .pbench v1 reader/writer + pre-timed MultiLaneRequest/Response views.
 
 #include "format.hpp"
+#include "gzip.hpp"
 #include "json_lite.hpp"
 
 #include <complex>
@@ -243,6 +244,12 @@ public:
     }
 
     static LoadedDataset load_bytes(const std::uint8_t* data, std::size_t len) {
+        std::vector<std::uint8_t> inflated;
+        if (is_gzip_bytes(data, len)) {
+            inflated = gzip_decompress(data, len);
+            data = inflated.data();
+            len = inflated.size();
+        }
         LoadedDataset ds;
         ds.header = PbenchHeader::deserialize(data, len);
 

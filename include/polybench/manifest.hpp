@@ -133,6 +133,10 @@ struct ManifestDataset {
     std::string file;
     std::string url;
     std::string sha256;
+    std::string compression = "none";
+    std::uint64_t compressed_size_bytes = 0;
+    std::uint64_t size_bytes = 0;
+    std::string uncompressed_sha256;
     std::string summary;
     std::string math_family;
     std::vector<std::string> failure_modes_targeted;
@@ -145,10 +149,19 @@ struct ManifestDataset {
     std::string coeff_domain = "real";
     int coeff_exact_bits = 53;
     int oracle_bits = 256;
+    std::size_t num_polys = 0;
+    std::size_t num_lanes = 0;
     std::string sampling_policy = "always_full";
     std::size_t default_sample_count = 0;
     std::string manifest_base_dir;
     JsonValue default_gates = JsonValue::object();
+    JsonValue certification = JsonValue();
+
+    bool is_certified() const {
+        return certification.is_object() &&
+               certification.at("status").as_string_or("") == "certified" &&
+               !certification.at("cert_hash").as_string_or("").empty();
+    }
 
     static ManifestDataset from_json(const JsonValue& j, const std::string& base_dir) {
         ManifestDataset d;
@@ -157,6 +170,17 @@ struct ManifestDataset {
         d.file = j.at("file").as_string();
         d.url = j.at("url").as_string();
         d.sha256 = j.at("sha256").as_string();
+        std::string default_comp = (d.file.size() >= 3 && d.file.substr(d.file.size() - 3) == ".gz") ? "gzip" : "none";
+        d.compression = j.at("compression").as_string_or(default_comp);
+        d.compressed_size_bytes = static_cast<std::uint64_t>(j.at("compressed_size_bytes").as_int(0));
+        if (j.has("cost_hint") && j.at("cost_hint").is_object()) {
+            d.size_bytes = static_cast<std::uint64_t>(j.at("cost_hint").at("size_bytes").as_int(0));
+            if (d.compressed_size_bytes == 0) {
+                d.compressed_size_bytes = static_cast<std::uint64_t>(
+                    j.at("cost_hint").at("compressed_size_bytes").as_int(0));
+            }
+        }
+        d.uncompressed_sha256 = j.at("uncompressed_sha256").as_string_or("");
         d.summary = j.at("summary").as_string();
         d.math_family = j.at("math_family").as_string();
         d.failure_modes_targeted = j.at("failure_modes_targeted").as_string_list();
@@ -171,9 +195,12 @@ struct ManifestDataset {
         d.coeff_domain = j.at("coeff_domain").as_string_or("real");
         d.coeff_exact_bits = static_cast<int>(j.at("coeff_exact_bits").as_int(53));
         d.oracle_bits = static_cast<int>(j.at("oracle_bits").as_int(256));
+        d.num_polys = static_cast<std::size_t>(j.at("num_polys").as_int(0));
+        d.num_lanes = static_cast<std::size_t>(j.at("num_lanes").as_int(0));
         d.sampling_policy = j.at("sampling_policy").as_string_or("always_full");
         d.default_sample_count = static_cast<std::size_t>(j.at("default_sample_count").as_int(0));
         if (j.has("default_gates")) d.default_gates = j.at("default_gates");
+        if (j.has("certification")) d.certification = j.at("certification");
         return d;
     }
 };
@@ -181,6 +208,7 @@ struct ManifestDataset {
 struct CatalogQuery {
     std::vector<std::string> ids;
     std::vector<std::string> tags;
+    std::vector<std::string> exclude_tags;
     std::string math_family;
     std::string failure_mode;
     std::string coeff_domain;
@@ -223,6 +251,13 @@ public:
                 }
                 if (!any_tag) continue;
             }
+            if (!q.exclude_tags.empty()) {
+                bool excluded = false;
+                for (const auto& t : q.exclude_tags) {
+                    if (contains(e.tags, t)) { excluded = true; break; }
+                }
+                if (excluded) continue;
+            }
             if (!q.math_family.empty() && e.math_family != q.math_family) continue;
             if (!q.failure_mode.empty() && !contains(e.failure_modes_targeted, q.failure_mode)) continue;
             if (!q.coeff_domain.empty() && e.coeff_domain != q.coeff_domain) continue;
@@ -235,12 +270,14 @@ public:
     }
 
     LoadedDataset load_entry(const ManifestDataset& entry) const {
-        std::string local_path = resolve_local_path(entry);
-        if (!entry.sha256.empty() && entry.sha256[0] != '<') {
+        bool is_decompressed_cache = false;
+        std::string local_path = resolve_local_path(entry, is_decompressed_cache);
+        const std::string& expected_sha = is_decompressed_cache ? entry.uncompressed_sha256 : entry.sha256;
+        if (!expected_sha.empty() && expected_sha[0] != '<') {
             std::string actual = Sha256::hash_file(local_path);
-            if (actual != entry.sha256) {
+            if (actual != expected_sha) {
                 throw std::runtime_error("SHA-256 mismatch for " + entry.id +
-                                         ": expected " + entry.sha256 + ", got " + actual);
+                                         ": expected " + expected_sha + ", got " + actual);
             }
         }
         LoadedDataset ds = PbenchReader::load_file(local_path);
@@ -259,16 +296,35 @@ private:
         return f.good();
     }
 
-    std::string resolve_local_path(const ManifestDataset& e) const {
-        if (!cache_dir_.empty()) {
-            std::string cand = cache_dir_ + "/" + e.file;
-            if (file_exists(cand)) return cand;
+    static std::string strip_gz_suffix(const std::string& name) {
+        if (name.size() >= 3 && name.substr(name.size() - 3) == ".gz") {
+            return name.substr(0, name.size() - 3);
         }
-        if (!e.manifest_base_dir.empty()) {
-            std::string cand = e.manifest_base_dir + "/" + e.file;
-            if (file_exists(cand)) return cand;
+        return "";
+    }
+
+    std::string resolve_local_path(const ManifestDataset& e, bool& out_decompressed) const {
+        out_decompressed = false;
+        auto try_name = [&](const std::string& fname, bool decomp) -> std::string {
+            if (fname.empty()) return "";
+            if (!cache_dir_.empty()) {
+                std::string cand = cache_dir_ + "/" + fname;
+                if (file_exists(cand)) { out_decompressed = decomp; return cand; }
+            }
+            if (!e.manifest_base_dir.empty()) {
+                std::string cand = e.manifest_base_dir + "/" + fname;
+                if (file_exists(cand)) { out_decompressed = decomp; return cand; }
+            }
+            if (file_exists(fname)) { out_decompressed = decomp; return fname; }
+            return "";
+        };
+        std::string found = try_name(e.file, false);
+        if (!found.empty()) return found;
+        std::string raw_name = strip_gz_suffix(e.file);
+        if (!raw_name.empty()) {
+            found = try_name(raw_name, true);
+            if (!found.empty()) return found;
         }
-        if (file_exists(e.file)) return e.file;
         throw std::runtime_error("Dataset shard not found locally or in cache: " + e.file +
                                  " (run `polybench fetch` or populate cache dir from " + e.url + ")");
     }

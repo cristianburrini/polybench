@@ -6,9 +6,11 @@
 
 | Document | Contents |
 | :--- | :--- |
-| **[Datasets & `.pbench` Format](datasets.md)** | Catalog of all 51 public `.pbench` shards, scenario classes, 256-bit/512-bit dual-oracle precision rules, `SplitMix64` sampling, and authoring custom shards |
-| **[Python API & CLI Reference](api_python.md)** | `DatasetStore`, `Runner`, `GatePolicy`, `SolverAdapter`, `CallableAdapter`, `SubprocessCliAdapter`, `build_cpp_cli_adapter`, evaluators, `polybench.notebook`, and CLI commands |
-| **[C++17 Header-Only API Reference](api_cpp.md)** | `<polybench/polybench.hpp>`, `ISolverAdapter`, untimed `prepare()`, multi-lane views, evaluators, `Runner`, and CMake integration |
+| **[Architecture & Design Concepts](concepts.md)** | Why decoupled offline oracles + procedural soak (Option B), 3-tier precision compatibility, `(L × T)` multi-lane execution, zero-dep `.pbench.gz` compression, mathematical certification (`cert_hash`), and repro promotion |
+| **[CLI & Offline Tooling Reference](cli_tools.md)** | Complete guide to `polybench index`, `certify`, `catalog query/export/docs`, `fetch`, `inspect`, `soak`, `dashboard`, `issue`, and offline producers |
+| **[Datasets & Shard Catalog](datasets.md)** | Auto-generated (`polybench catalog docs`) catalog of all certified public & deep-oracle `.pbench(.gz)` shards, scenario classes, certification hashes, and soak working sets |
+| **[Python API Reference](api_python.md)** | `DatasetStore`, `Runner` (in-memory, streaming, procedural soak), `GatePolicy`, `SolverAdapter`, `certify`, `catalog_docs`, `generators`, and `polybench.notebook` |
+| **[C++17 Header-Only API Reference](api_cpp.md)** | `<polybench/polybench.hpp>`, zero-dep `gzip.hpp`, `ISolverAdapter`, untimed `prepare()`, multi-lane views, `compare_streaming`, `generators.hpp`, and CMake integration |
 | **[Off-Band Multi-Issue Reporting](issue_reporting.md)** | Creating, encoding, and running multi-issue bug report bundles via `notebooks/issue_report.ipynb` or `polybench issue` CLI |
 | **[Solver Registry & Adapters](../adapters/README.md)** | Optional MIT adapter wrappers (`adapters/registry.json`) and PR checklist for adding solvers |
 

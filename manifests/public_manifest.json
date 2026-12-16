@@ -1,12 +1,13 @@
 {
   "manifest_version": 1,
-  "name": "polybench-public-datasets-v5",
+  "name": "polybench-public-datasets-v6",
   "datasets": [
     {
       "id": "fp32_tier_a_cmplx_d04",
       "file": "fp32_tier_a_cmplx_d04.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/fp32_tier_a_cmplx_d04.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/fp32_tier_a_cmplx_d04.pbench",
       "sha256": "68f0f4016187d744664898b39bd2c300bc8ebf9ba2259bff4b8d049bfcabb966",
+      "compression": "none",
       "summary": "512 complex degree-4 polynomials with bit-exact 24-bit IEEE-754 float32 coefficients and 256-bit oracle roots (Tier-A cross-precision FP32/FP64/DD106).",
       "math_family": "well_conditioned_cmplx_fp32",
       "failure_modes_targeted": [
@@ -52,13 +53,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 2048,
+        "max_vieta_rel_err": 5.521488124284068e-32,
+        "max_bwd_err_hp": 2.5652895878378655e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "68f0f4016187d744664898b39bd2c300bc8ebf9ba2259bff4b8d049bfcabb966",
+        "wire_sha256": "68f0f4016187d744664898b39bd2c300bc8ebf9ba2259bff4b8d049bfcabb966",
+        "certified_utc": "2026-12-16T00:48:33Z",
+        "cert_hash": "441dc61ffe6edd28fe98efaf515c140ae2425659108230f4f80822b822810e36"
+      }
     },
     {
       "id": "fp32_tier_a_cmplx_d08",
       "file": "fp32_tier_a_cmplx_d08.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/fp32_tier_a_cmplx_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/fp32_tier_a_cmplx_d08.pbench",
       "sha256": "4391a80c51d23fa2c390ca39ae0d22191afc778a610e530197bf457afc1104c1",
+      "compression": "none",
       "summary": "512 complex degree-8 polynomials with bit-exact 24-bit IEEE-754 float32 coefficients and 256-bit oracle roots (Tier-A cross-precision FP32/FP64/DD106).",
       "math_family": "well_conditioned_cmplx_fp32",
       "failure_modes_targeted": [
@@ -104,13 +121,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 4096,
+        "max_vieta_rel_err": 9.124017229548483e-32,
+        "max_bwd_err_hp": 5.011439658190655e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "4391a80c51d23fa2c390ca39ae0d22191afc778a610e530197bf457afc1104c1",
+        "wire_sha256": "4391a80c51d23fa2c390ca39ae0d22191afc778a610e530197bf457afc1104c1",
+        "certified_utc": "2026-12-16T00:48:33Z",
+        "cert_hash": "1ec62c76306a4b3e24e8c3f4408934e9b1f8264007518bc9dc43cb6cdd5380d9"
+      }
     },
     {
       "id": "fp32_tier_a_d04",
       "file": "fp32_tier_a_d04.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/fp32_tier_a_d04.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/fp32_tier_a_d04.pbench",
       "sha256": "e669bbe546da4166e605b8c9b4b819e5191dddb59047d837ca14b08fce79a9d8",
+      "compression": "none",
       "summary": "512 Tier-A (<=24-bit exact FP32) degree-4 polynomials backed by 256-bit MPSolve oracle; evaluates FP32, FP64, DD106, and MPFR bit-exactly.",
       "math_family": "tier_a_cross_precision",
       "failure_modes_targeted": [
@@ -152,13 +185,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 2048,
+        "max_vieta_rel_err": 6.275577710355211e-32,
+        "max_bwd_err_hp": 2.7943391226721525e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "e669bbe546da4166e605b8c9b4b819e5191dddb59047d837ca14b08fce79a9d8",
+        "wire_sha256": "e669bbe546da4166e605b8c9b4b819e5191dddb59047d837ca14b08fce79a9d8",
+        "certified_utc": "2026-12-16T00:48:34Z",
+        "cert_hash": "7be89fa41fb88cd98ccb3dbcf3bf6243fe3c38495d8cf01efdcfae95ff09d0ac"
+      }
     },
     {
       "id": "fp32_tier_a_d08",
       "file": "fp32_tier_a_d08.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/fp32_tier_a_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/fp32_tier_a_d08.pbench",
       "sha256": "2a28451ae879c53679a393a3243e6bcb9a8306517fb82c4e53081a0589a8be55",
+      "compression": "none",
       "summary": "512 Tier-A (<=24-bit exact FP32) degree-8 polynomials backed by 256-bit MPSolve oracle; evaluates FP32, FP64, DD106, and MPFR bit-exactly.",
       "math_family": "tier_a_cross_precision",
       "failure_modes_targeted": [
@@ -200,13 +249,31 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 4096,
+        "max_vieta_rel_err": 1.0728913400152922e-31,
+        "max_bwd_err_hp": 3.577192949971905e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "2a28451ae879c53679a393a3243e6bcb9a8306517fb82c4e53081a0589a8be55",
+        "wire_sha256": "2a28451ae879c53679a393a3243e6bcb9a8306517fb82c4e53081a0589a8be55",
+        "certified_utc": "2026-12-16T00:48:34Z",
+        "cert_hash": "129600525d8137ffdb26f7f9143c7a99c2620919a8df9cffab4e68fd9467043c"
+      }
     },
     {
       "id": "gfx_ccd_swept_d12_4k",
-      "file": "gfx_ccd_swept_d12_4k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ccd_swept_d12_4k.pbench",
-      "sha256": "21b1a732c3b30347b65ad0af8e5351277c53c46ff82b7b6be9b92109ac5f2384",
+      "file": "gfx_ccd_swept_d12_4k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/gfx_ccd_swept_d12_4k.pbench.gz",
+      "sha256": "646ae47efe9c1ade070425a4071be35edf089ae29f03cab6fec1089ae57fbf5f",
+      "compression": "gzip",
+      "compressed_size_bytes": 1959391,
+      "uncompressed_sha256": "21b1a732c3b30347b65ad0af8e5351277c53c46ff82b7b6be9b92109ac5f2384",
       "summary": "4,096 degree-12 continuous-collision-detection (CCD) swept intersection polynomials on [0, 1] (25% hit / 75% miss).",
       "math_family": "ccd_swept_d12",
       "failure_modes_targeted": [
@@ -250,19 +317,36 @@
         "count": 4096,
         "lanes": 4096,
         "steps": 1,
-        "size_bytes": 2950089
+        "size_bytes": 2950089,
+        "compressed_size_bytes": 1959391
       },
       "num_polys": 4096,
       "num_lanes": 4096,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 4096,
+        "roots_verified": 49152,
+        "max_vieta_rel_err": 1.465874929323159e-31,
+        "max_bwd_err_hp": 5.373888356127438e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "21b1a732c3b30347b65ad0af8e5351277c53c46ff82b7b6be9b92109ac5f2384",
+        "wire_sha256": "646ae47efe9c1ade070425a4071be35edf089ae29f03cab6fec1089ae57fbf5f",
+        "certified_utc": "2026-12-16T00:48:37Z",
+        "cert_hash": "b72f437e8af72a475b01ddf610db434c895366b7ff2d6d36682b975b0e349fc7"
+      }
     },
     {
       "id": "gfx_grazing_tangent_d04",
       "file": "gfx_grazing_tangent_d04.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_grazing_tangent_d04.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/gfx_grazing_tangent_d04.pbench",
       "sha256": "88aefa216f272fbd8cc9ac9ce24c940981a0bda18b7ee8526331300ad01f8121",
+      "compression": "none",
       "summary": "512 grazing-angle silhouette quartics on [0, 1]: exact double-root tangents, near-tangent hits (gap 1e-2..1e-6), and near-tangent misses.",
       "math_family": "grazing_silhouette_quartic",
       "failure_modes_targeted": [
@@ -312,13 +396,31 @@
       "num_lanes": 512,
       "sampling_policy": "always_full",
       "default_sample_count": 0,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 2048,
+        "max_vieta_rel_err": 6.362890180503271e-32,
+        "max_bwd_err_hp": 2.624204259914797e-33,
+        "max_conj_err_hp": 2.3384565377163523e-32,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "88aefa216f272fbd8cc9ac9ce24c940981a0bda18b7ee8526331300ad01f8121",
+        "wire_sha256": "88aefa216f272fbd8cc9ac9ce24c940981a0bda18b7ee8526331300ad01f8121",
+        "certified_utc": "2026-12-16T00:48:37Z",
+        "cert_hash": "6162306f8582134f427c2359fac9e5294f42c4d75d081c208c7dcf85c0a6b22d"
+      }
     },
     {
       "id": "gfx_ray_bezier_d06_8k",
-      "file": "gfx_ray_bezier_d06_8k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ray_bezier_d06_8k.pbench",
-      "sha256": "335a96cd3a75a3f6126df7e0d0d2745d3ae1fbfd7c06f4e541e364d545f48ef0",
+      "file": "gfx_ray_bezier_d06_8k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/gfx_ray_bezier_d06_8k.pbench.gz",
+      "sha256": "96f5c18426ea2adf7f4e88414c19ec4e460577d283445e7ef54432bfef08d9d0",
+      "compression": "gzip",
+      "compressed_size_bytes": 2041723,
+      "uncompressed_sha256": "335a96cd3a75a3f6126df7e0d0d2745d3ae1fbfd7c06f4e541e364d545f48ef0",
       "summary": "8,192 degree-6 ray-cubic-Bezier / swept-curve intersection polynomials on [0, 1] (20% hit / 80% miss).",
       "math_family": "ray_bezier_curve_d06",
       "failure_modes_targeted": [
@@ -362,19 +464,38 @@
         "count": 8192,
         "lanes": 8192,
         "steps": 1,
-        "size_bytes": 3146692
+        "size_bytes": 3146692,
+        "compressed_size_bytes": 2041723
       },
       "num_polys": 8192,
       "num_lanes": 8192,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 8192,
+        "roots_verified": 49152,
+        "max_vieta_rel_err": 9.88338903403761e-32,
+        "max_bwd_err_hp": 4.111930258525946e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "335a96cd3a75a3f6126df7e0d0d2745d3ae1fbfd7c06f4e541e364d545f48ef0",
+        "wire_sha256": "96f5c18426ea2adf7f4e88414c19ec4e460577d283445e7ef54432bfef08d9d0",
+        "certified_utc": "2026-12-16T00:48:39Z",
+        "cert_hash": "f19347e554b65e603b6e4ce48d355ce73960457e61ae2f8e3b4890bc1c0ac4c0"
+      }
     },
     {
       "id": "gfx_ray_patch_d09_4k",
-      "file": "gfx_ray_patch_d09_4k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ray_patch_d09_4k.pbench",
-      "sha256": "12222832d931f57da230014af42e05cb88e821d984831e0a510483b67a4a5883",
+      "file": "gfx_ray_patch_d09_4k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/gfx_ray_patch_d09_4k.pbench.gz",
+      "sha256": "dc5326ad43f624ac6147640340eb985373057c3aab80c5fd6da647f88339f5d2",
+      "compression": "gzip",
+      "compressed_size_bytes": 1500856,
+      "uncompressed_sha256": "12222832d931f57da230014af42e05cb88e821d984831e0a510483b67a4a5883",
       "summary": "4,096 degree-9 ray-bicubic-patch / implicit surface intersection polynomials on [0, 1] (20% hit / 80% miss).",
       "math_family": "ray_bicubic_patch_d09",
       "failure_modes_targeted": [
@@ -418,19 +539,38 @@
         "count": 4096,
         "lanes": 4096,
         "steps": 1,
-        "size_bytes": 2261962
+        "size_bytes": 2261962,
+        "compressed_size_bytes": 1500856
       },
       "num_polys": 4096,
       "num_lanes": 4096,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 4096,
+        "roots_verified": 36864,
+        "max_vieta_rel_err": 1.2401651441817656e-31,
+        "max_bwd_err_hp": 4.869825924768078e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "12222832d931f57da230014af42e05cb88e821d984831e0a510483b67a4a5883",
+        "wire_sha256": "dc5326ad43f624ac6147640340eb985373057c3aab80c5fd6da647f88339f5d2",
+        "certified_utc": "2026-12-16T00:48:41Z",
+        "cert_hash": "929508cb6339a380542db4706cbc286e86c16048765018286e3eccdb2a8f0568"
+      }
     },
     {
       "id": "gfx_ray_torus_d04_16k",
-      "file": "gfx_ray_torus_d04_16k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ray_torus_d04_16k.pbench",
-      "sha256": "1500af1aaf9548581ffe8e1e8aeb6925d6ed8d2b9cd675ae379071085a14e1ba",
+      "file": "gfx_ray_torus_d04_16k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/gfx_ray_torus_d04_16k.pbench.gz",
+      "sha256": "4bc0bd5ad3d92ca1c023f4f2226c755736554c8ade17ba053dd7958a789e47df",
+      "compression": "gzip",
+      "compressed_size_bytes": 2844672,
+      "uncompressed_sha256": "1500af1aaf9548581ffe8e1e8aeb6925d6ed8d2b9cd675ae379071085a14e1ba",
       "summary": "16,384 authentic 3D ray-torus intersection quartics on [0, 1] (20% hit / 80% BVH-leaf miss) for graphics & ray-tracing benchmarking.",
       "math_family": "ray_torus_quartic",
       "failure_modes_targeted": [
@@ -475,19 +615,38 @@
         "count": 16384,
         "lanes": 16384,
         "steps": 1,
-        "size_bytes": 4457427
+        "size_bytes": 4457427,
+        "compressed_size_bytes": 2844672
       },
       "num_polys": 16384,
       "num_lanes": 16384,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 16384,
+        "roots_verified": 65536,
+        "max_vieta_rel_err": 8.199081546040197e-32,
+        "max_bwd_err_hp": 2.348626268646481e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "1500af1aaf9548581ffe8e1e8aeb6925d6ed8d2b9cd675ae379071085a14e1ba",
+        "wire_sha256": "4bc0bd5ad3d92ca1c023f4f2226c755736554c8ade17ba053dd7958a789e47df",
+        "certified_utc": "2026-12-16T00:48:43Z",
+        "cert_hash": "c2fa22e4b0806effc61dce0ef489015e4ba7f868c4b78efbf7df49eeb0cd50dc"
+      }
     },
     {
       "id": "gfx_ray_torus_hits_d04_8k",
-      "file": "gfx_ray_torus_hits_d04_8k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/gfx_ray_torus_hits_d04_8k.pbench",
-      "sha256": "972134b4d77cb15921d477b7e906d87a9ea24af71908c0a1c6ae3fe33f28cb75",
+      "file": "gfx_ray_torus_hits_d04_8k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/gfx_ray_torus_hits_d04_8k.pbench.gz",
+      "sha256": "c6485d264bc47e6e314de6a0de4f5ffcb368c04a931487c8b659ca21f6964d1e",
+      "compression": "gzip",
+      "compressed_size_bytes": 1455328,
+      "uncompressed_sha256": "972134b4d77cb15921d477b7e906d87a9ea24af71908c0a1c6ae3fe33f28cb75",
       "summary": "8,192 authentic 3D ray-torus intersection quartics with 100% hit rate in [0, 1] (mix of 2-hit and 4-hit torus intersections).",
       "math_family": "ray_torus_quartic_hits",
       "failure_modes_targeted": [
@@ -530,19 +689,38 @@
         "count": 8192,
         "lanes": 8192,
         "steps": 1,
-        "size_bytes": 2229191
+        "size_bytes": 2229191,
+        "compressed_size_bytes": 1455328
       },
       "num_polys": 8192,
       "num_lanes": 8192,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 8192,
+        "roots_verified": 32768,
+        "max_vieta_rel_err": 7.570050846171717e-32,
+        "max_bwd_err_hp": 1.9766215239655435e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "972134b4d77cb15921d477b7e906d87a9ea24af71908c0a1c6ae3fe33f28cb75",
+        "wire_sha256": "c6485d264bc47e6e314de6a0de4f5ffcb368c04a931487c8b659ca21f6964d1e",
+        "certified_utc": "2026-12-16T00:48:44Z",
+        "cert_hash": "f89cc593c2db3fab5914da8b4281a416a6081a574e42ec6fcd6557da5a269733"
+      }
     },
     {
       "id": "perf_poly_d08_8k",
-      "file": "perf_poly_d08_8k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_poly_d08_8k.pbench",
-      "sha256": "f037df9f0361e70f0c8478ced9c541d86847c62b2a5c8ba71c55a265fd5dfd13",
+      "file": "perf_poly_d08_8k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/perf_poly_d08_8k.pbench.gz",
+      "sha256": "54b46ac3b80cbd18426a7b2111a115bf511f3414f2612b3f2bb6eb81f7baec50",
+      "compression": "gzip",
+      "compressed_size_bytes": 2661332,
+      "uncompressed_sha256": "f037df9f0361e70f0c8478ced9c541d86847c62b2a5c8ba71c55a265fd5dfd13",
       "summary": "8,192 well-conditioned real degree-8 polynomials for sustained 5s-30s throughput soak & cache-streaming benchmarks.",
       "math_family": "well_conditioned_d8_soak",
       "failure_modes_targeted": [
@@ -584,19 +762,38 @@
         "count": 8192,
         "lanes": 8192,
         "steps": 1,
-        "size_bytes": 4064157
+        "size_bytes": 4064157,
+        "compressed_size_bytes": 2661332
       },
       "num_polys": 8192,
       "num_lanes": 8192,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 8192,
+        "roots_verified": 65536,
+        "max_vieta_rel_err": 1.2615719277209376e-31,
+        "max_bwd_err_hp": 4.528785747777917e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "f037df9f0361e70f0c8478ced9c541d86847c62b2a5c8ba71c55a265fd5dfd13",
+        "wire_sha256": "54b46ac3b80cbd18426a7b2111a115bf511f3414f2612b3f2bb6eb81f7baec50",
+        "certified_utc": "2026-12-16T00:48:46Z",
+        "cert_hash": "081b4cf922539e77aeaf46fc407001965df35a5cfd2c716fc22ed23ab1bd42bf"
+      }
     },
     {
       "id": "perf_poly_d16_4k",
-      "file": "perf_poly_d16_4k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_poly_d16_4k.pbench",
-      "sha256": "3d9d7ed2c8e89b2da6da701b980a59eee890b06b352f3a9770aac75b39494db4",
+      "file": "perf_poly_d16_4k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/perf_poly_d16_4k.pbench.gz",
+      "sha256": "ad4eed117509494372f8bfb1ff6fffb54ef34eb4fc80188bb541f2da5e49fae6",
+      "compression": "gzip",
+      "compressed_size_bytes": 2570467,
+      "uncompressed_sha256": "3d9d7ed2c8e89b2da6da701b980a59eee890b06b352f3a9770aac75b39494db4",
       "summary": "4,096 well-conditioned real degree-16 polynomials for sustained 5s-30s throughput soak & cache-streaming benchmarks.",
       "math_family": "well_conditioned_d16_soak",
       "failure_modes_targeted": [
@@ -638,19 +835,38 @@
         "count": 4096,
         "lanes": 4096,
         "steps": 1,
-        "size_bytes": 3867551
+        "size_bytes": 3867551,
+        "compressed_size_bytes": 2570467
       },
       "num_polys": 4096,
       "num_lanes": 4096,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 4096,
+        "roots_verified": 65536,
+        "max_vieta_rel_err": 2.0926031679984255e-31,
+        "max_bwd_err_hp": 7.427349861077315e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "3d9d7ed2c8e89b2da6da701b980a59eee890b06b352f3a9770aac75b39494db4",
+        "wire_sha256": "ad4eed117509494372f8bfb1ff6fffb54ef34eb4fc80188bb541f2da5e49fae6",
+        "certified_utc": "2026-12-16T00:48:50Z",
+        "cert_hash": "24c4b11485d408b9e08ed0f7bc0fcbd5eff498fea38c930cb13232d25c7445c3"
+      }
     },
     {
       "id": "perf_poly_d32_2k",
-      "file": "perf_poly_d32_2k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_poly_d32_2k.pbench",
-      "sha256": "3fc9c72d2ee2d38f6439eebdb8d4fe8a75f366079490e79e962cc8be1e5539c7",
+      "file": "perf_poly_d32_2k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/perf_poly_d32_2k.pbench.gz",
+      "sha256": "ddd0ae70b9e518ed89abb5679dc766224b7a22c14e588395b028e3fdd80b9511",
+      "compression": "gzip",
+      "compressed_size_bytes": 2534532,
+      "uncompressed_sha256": "3fc9c72d2ee2d38f6439eebdb8d4fe8a75f366079490e79e962cc8be1e5539c7",
       "summary": "2,048 well-conditioned real degree-32 polynomials for sustained 5s-30s throughput soak & cache-streaming benchmarks.",
       "math_family": "well_conditioned_d32_soak",
       "failure_modes_targeted": [
@@ -692,19 +908,38 @@
         "count": 2048,
         "lanes": 2048,
         "steps": 1,
-        "size_bytes": 3769247
+        "size_bytes": 3769247,
+        "compressed_size_bytes": 2534532
       },
       "num_polys": 2048,
       "num_lanes": 2048,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2048,
+        "roots_verified": 65536,
+        "max_vieta_rel_err": 3.337438416606181e-31,
+        "max_bwd_err_hp": 8.416529353545854e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "3fc9c72d2ee2d38f6439eebdb8d4fe8a75f366079490e79e962cc8be1e5539c7",
+        "wire_sha256": "ddd0ae70b9e518ed89abb5679dc766224b7a22c14e588395b028e3fdd80b9511",
+        "certified_utc": "2026-12-16T00:48:56Z",
+        "cert_hash": "1806a56d35ffda4b08b5bf4e9d219f7c4b7989b2686e94a29619e2fb3e743556"
+      }
     },
     {
       "id": "perf_quartic_cmplx_8k",
-      "file": "perf_quartic_cmplx_8k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_quartic_cmplx_8k.pbench",
-      "sha256": "3f279061df5bbd2238ae8b0395866aa6d54108eb52653ffa97cc9479b89826e1",
+      "file": "perf_quartic_cmplx_8k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/perf_quartic_cmplx_8k.pbench.gz",
+      "sha256": "35bdef182f46996318f52f37b9489d9f0f4e6426c888af6bf0422310c43fe4b4",
+      "compression": "gzip",
+      "compressed_size_bytes": 2166209,
+      "uncompressed_sha256": "3f279061df5bbd2238ae8b0395866aa6d54108eb52653ffa97cc9479b89826e1",
       "summary": "8,192 well-conditioned complex-coefficient quartics for sustained 5s-30s complex throughput soak benchmarking.",
       "math_family": "well_conditioned_cmplx_quartic_soak",
       "failure_modes_targeted": [
@@ -746,19 +981,38 @@
         "count": 8192,
         "lanes": 8192,
         "steps": 1,
-        "size_bytes": 2556828
+        "size_bytes": 2556828,
+        "compressed_size_bytes": 2166209
       },
       "num_polys": 8192,
       "num_lanes": 8192,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 8192,
+        "roots_verified": 32768,
+        "max_vieta_rel_err": 7.3410798175656e-32,
+        "max_bwd_err_hp": 3.2011558076113166e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "3f279061df5bbd2238ae8b0395866aa6d54108eb52653ffa97cc9479b89826e1",
+        "wire_sha256": "35bdef182f46996318f52f37b9489d9f0f4e6426c888af6bf0422310c43fe4b4",
+        "certified_utc": "2026-12-16T00:48:58Z",
+        "cert_hash": "6d3f1da1cff320450aa05bf60664746ad4c8a9cd173a00931e5b56be7cae37fe"
+      }
     },
     {
       "id": "perf_quartic_real_16k",
-      "file": "perf_quartic_real_16k.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/perf_quartic_real_16k.pbench",
-      "sha256": "f1822c84416653c6b5d405d6aac550d130291a018cbabdef338a1a88635dbe4a",
+      "file": "perf_quartic_real_16k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/perf_quartic_real_16k.pbench.gz",
+      "sha256": "5aa8f2176b3d8260247f70ac1c8ed9307615ed9ca0110578bd80b86b3a79b299",
+      "compression": "gzip",
+      "compressed_size_bytes": 2804922,
+      "uncompressed_sha256": "f1822c84416653c6b5d405d6aac550d130291a018cbabdef338a1a88635dbe4a",
       "summary": "16,384 well-conditioned real quartics (balanced 4R / 2R2C / 4C) for sustained 5s-30s throughput soak & out-of-L1/L2 memory benchmarking.",
       "math_family": "well_conditioned_quartic_soak",
       "failure_modes_targeted": [
@@ -800,19 +1054,36 @@
         "count": 16384,
         "lanes": 16384,
         "steps": 1,
-        "size_bytes": 4457379
+        "size_bytes": 4457379,
+        "compressed_size_bytes": 2804922
       },
       "num_polys": 16384,
       "num_lanes": 16384,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 16384,
+        "roots_verified": 65536,
+        "max_vieta_rel_err": 7.247026446583409e-32,
+        "max_bwd_err_hp": 3.232086536496084e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "f1822c84416653c6b5d405d6aac550d130291a018cbabdef338a1a88635dbe4a",
+        "wire_sha256": "5aa8f2176b3d8260247f70ac1c8ed9307615ed9ca0110578bd80b86b3a79b299",
+        "certified_utc": "2026-12-16T00:48:59Z",
+        "cert_hash": "21d3c3bf1c05e93c661f2f1b04a13b4f161ee190538caa2f954edd4505882bc3"
+      }
     },
     {
       "id": "poly_aurentz_mp",
       "file": "poly_aurentz_mp.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_aurentz_mp.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_aurentz_mp.pbench",
       "sha256": "11b27ce065f9235758798cf2f40bc1586a795b4536a80254b303964f0d46ac22",
+      "compression": "none",
       "summary": "Complete Tier-C exact rational high-precision suite: ALL 20 Aurentz et al. (2015) cases (W10-W20, uniform-20, recip W10-W20, powers of 2/10^-1, unit-20, Case 12 double roots, Vanni Noferini d12/d35, concentric d60, 19-fold+1e-15, deg-252 Case 20) + W30, Mignotte-14, shifted triple cluster solved at 512-bit MPSolve precision.",
       "math_family": "aurentz_multiprecision",
       "failure_modes_targeted": [
@@ -859,13 +1130,29 @@
       "num_lanes": 22,
       "sampling_policy": "always_full",
       "default_sample_count": 0,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 22,
+        "roots_verified": 672,
+        "max_vieta_rel_err": 1.9410056516339356e-76,
+        "max_bwd_err_hp": 4.318084277547222e-77,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "11b27ce065f9235758798cf2f40bc1586a795b4536a80254b303964f0d46ac22",
+        "wire_sha256": "11b27ce065f9235758798cf2f40bc1586a795b4536a80254b303964f0d46ac22",
+        "certified_utc": "2026-12-16T00:49:00Z",
+        "cert_hash": "6e0ffca3eb57cc34e4290b44677093e9cbf09c35b6ede586850b7e875faee444"
+      }
     },
     {
       "id": "poly_exact_multiplicity",
       "file": "poly_exact_multiplicity.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_exact_multiplicity.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_exact_multiplicity.pbench",
       "sha256": "2cf34cc699a20cef86bf4b1b015fa9d802be407c73af4f3c0442bcd9dc7c1e2c",
+      "compression": "none",
       "summary": "Exact high-multiplicity polynomials (up to 5-fold roots) for Bini-Fiorentino cluster certification & Rouch\u00e9 soundness.",
       "math_family": "exact_multiplicity",
       "failure_modes_targeted": [
@@ -908,13 +1195,29 @@
       "num_lanes": 4,
       "sampling_policy": "always_full",
       "default_sample_count": 0,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 4,
+        "roots_verified": 32,
+        "max_vieta_rel_err": 2.6336479816689397e-257,
+        "max_bwd_err_hp": 2.976356407778095e-258,
+        "max_conj_err_hp": 2.6336479816689397e-257,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "2cf34cc699a20cef86bf4b1b015fa9d802be407c73af4f3c0442bcd9dc7c1e2c",
+        "wire_sha256": "2cf34cc699a20cef86bf4b1b015fa9d802be407c73af4f3c0442bcd9dc7c1e2c",
+        "certified_utc": "2026-12-16T00:49:00Z",
+        "cert_hash": "2f42f690c549f7bb703d851597da4df23f69306c6dd2162c2cfcb18c3e359730"
+      }
     },
     {
       "id": "poly_jenkins_traub_493",
       "file": "poly_jenkins_traub_493.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_jenkins_traub_493.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_jenkins_traub_493.pbench",
       "sha256": "fd836cb1645f2669fef77d87918bb6eb273d3fdda32aeb2012b7a9dbbef1b999",
+      "compression": "none",
       "summary": "12 classic Jenkins-Traub (ACM TOMS 493, 1975) univariate polynomial test families (multiple roots, clusters, wide scales, equimodular roots, Wilkinson & reciprocal Wilkinson).",
       "math_family": "jenkins_traub_493",
       "failure_modes_targeted": [
@@ -963,13 +1266,29 @@
       "num_lanes": 12,
       "sampling_policy": "always_full",
       "default_sample_count": 0,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 12,
+        "roots_verified": 90,
+        "max_vieta_rel_err": 7.313397975486464e-32,
+        "max_bwd_err_hp": 1.4534351313638551e-31,
+        "max_conj_err_hp": 2.6340787250088854e-261,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "fd836cb1645f2669fef77d87918bb6eb273d3fdda32aeb2012b7a9dbbef1b999",
+        "wire_sha256": "fd836cb1645f2669fef77d87918bb6eb273d3fdda32aeb2012b7a9dbbef1b999",
+        "certified_utc": "2026-12-16T00:49:00Z",
+        "cert_hash": "d5cf44cc54643afe6b23dff59b4d64b5b34b30dbcaec44eec03cd36be76e0779"
+      }
     },
     {
       "id": "poly_mpsolve_poltests",
       "file": "poly_mpsolve_poltests.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_mpsolve_poltests.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_mpsolve_poltests.pbench",
       "sha256": "141fbff9dd6f7449fda35ae0a26208104cb007f3126bb70391416ff57464d953",
+      "compression": "none",
       "summary": "10 classic MPSolve pol_tests (Bini-Fiorentino 2000 / Bini-Robol 2014) FP64-representable benchmarks: Mandelbrot M3/M4, spiral, Mignotte-10, perturbed Kamran, shifted Wilkinson, Chebyshev T12, Legendre P12, Hermite H10, Laguerre L10.",
       "math_family": "mpsolve_poltests",
       "failure_modes_targeted": [
@@ -1018,13 +1337,29 @@
       "num_lanes": 10,
       "sampling_policy": "always_full",
       "default_sample_count": 0,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 10,
+        "roots_verified": 106,
+        "max_vieta_rel_err": 1.2482483946279118e-31,
+        "max_bwd_err_hp": 4.805563926737237e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "141fbff9dd6f7449fda35ae0a26208104cb007f3126bb70391416ff57464d953",
+        "wire_sha256": "141fbff9dd6f7449fda35ae0a26208104cb007f3126bb70391416ff57464d953",
+        "certified_utc": "2026-12-16T00:49:00Z",
+        "cert_hash": "c6e76c9554bed6f327bf58614b6eeb2711cdf8bbaa13d6139524cd5d8bd784f3"
+      }
     },
     {
       "id": "poly_tight_clusters",
       "file": "poly_tight_clusters.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_tight_clusters.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_tight_clusters.pbench",
       "sha256": "e3b1acbe4b8e8d2bdc91cdf7a2244b76a73eb6de6aeaad59caffb623fbaf718d",
+      "compression": "none",
       "summary": "Off-origin real and complex tight root clusters (separation 1e-3 to 1e-7) targeting DD-106 Taylor-shift cluster zooming.",
       "math_family": "tight_clusters",
       "failure_modes_targeted": [
@@ -1068,13 +1403,29 @@
       "num_lanes": 6,
       "sampling_policy": "always_full",
       "default_sample_count": 0,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 6,
+        "roots_verified": 32,
+        "max_vieta_rel_err": 4.175573515049191e-32,
+        "max_bwd_err_hp": 5.550104214716577e-33,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "e3b1acbe4b8e8d2bdc91cdf7a2244b76a73eb6de6aeaad59caffb623fbaf718d",
+        "wire_sha256": "e3b1acbe4b8e8d2bdc91cdf7a2244b76a73eb6de6aeaad59caffb623fbaf718d",
+        "certified_utc": "2026-12-16T00:49:00Z",
+        "cert_hash": "102836796ae3f3f3b2ace9b1c63b9aae2e96f70fc0d0963f54efe8dca04fa763"
+      }
     },
     {
       "id": "poly_well_cond_cmplx_d08",
       "file": "poly_well_cond_cmplx_d08.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_cmplx_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_cmplx_d08.pbench",
       "sha256": "5673939e8cf73a9770cc2e4bf57667d4e057ebba5d65ec8cc63e2eb395e55351",
+      "compression": "none",
       "summary": "512 well-conditioned Gaussian complex polynomials of degree 8.",
       "math_family": "gaussian_dense_complex",
       "failure_modes_targeted": [
@@ -1116,13 +1467,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 4096,
+        "max_vieta_rel_err": 8.505984738615995e-32,
+        "max_bwd_err_hp": 4.7246739231414587e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "5673939e8cf73a9770cc2e4bf57667d4e057ebba5d65ec8cc63e2eb395e55351",
+        "wire_sha256": "5673939e8cf73a9770cc2e4bf57667d4e057ebba5d65ec8cc63e2eb395e55351",
+        "certified_utc": "2026-12-16T00:49:01Z",
+        "cert_hash": "551d69db16924b83f1157d9605b5789e7511f027dc171f811a6a3607b444a375"
+      }
     },
     {
       "id": "poly_well_cond_cmplx_d16",
       "file": "poly_well_cond_cmplx_d16.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_cmplx_d16.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_cmplx_d16.pbench",
       "sha256": "56afc7d8913489335d14528122f23b9c6e1e77b9d55b9d54e1c3172c551ade5b",
+      "compression": "none",
       "summary": "256 well-conditioned Gaussian complex polynomials of degree 16.",
       "math_family": "gaussian_dense_complex",
       "failure_modes_targeted": [
@@ -1164,13 +1531,29 @@
       "num_lanes": 256,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 256,
+        "roots_verified": 4096,
+        "max_vieta_rel_err": 1.3891571123740407e-31,
+        "max_bwd_err_hp": 6.522157277397683e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "56afc7d8913489335d14528122f23b9c6e1e77b9d55b9d54e1c3172c551ade5b",
+        "wire_sha256": "56afc7d8913489335d14528122f23b9c6e1e77b9d55b9d54e1c3172c551ade5b",
+        "certified_utc": "2026-12-16T00:49:02Z",
+        "cert_hash": "a4e53c92e336a4fe55d1bce8419e44233624816da2e429efe4dd357c7dd95910"
+      }
     },
     {
       "id": "poly_well_cond_d01",
       "file": "poly_well_cond_d01.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d01.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d01.pbench",
       "sha256": "02339d556971d42b8d12d90c97f63f85f03ccd85289964630632a441a5e8e2e6",
+      "compression": "none",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 1.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1212,13 +1595,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 512,
+        "max_vieta_rel_err": 2.281612491237382e-32,
+        "max_bwd_err_hp": 1.140806245618691e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "02339d556971d42b8d12d90c97f63f85f03ccd85289964630632a441a5e8e2e6",
+        "wire_sha256": "02339d556971d42b8d12d90c97f63f85f03ccd85289964630632a441a5e8e2e6",
+        "certified_utc": "2026-12-16T00:49:02Z",
+        "cert_hash": "36274b20223cda17aa01aca34bc070629c4089fdd647c0663d7ba1cde510ea19"
+      }
     },
     {
       "id": "poly_well_cond_d02",
       "file": "poly_well_cond_d02.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d02.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d02.pbench",
       "sha256": "f08d035a441aba7d6fb54dc9651cffca8d6d31c3cd28be87ce186c607cd152c3",
+      "compression": "none",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 2.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1260,13 +1659,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 1024,
+        "max_vieta_rel_err": 4.575094294558196e-32,
+        "max_bwd_err_hp": 2.2548540637090832e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "f08d035a441aba7d6fb54dc9651cffca8d6d31c3cd28be87ce186c607cd152c3",
+        "wire_sha256": "f08d035a441aba7d6fb54dc9651cffca8d6d31c3cd28be87ce186c607cd152c3",
+        "certified_utc": "2026-12-16T00:49:02Z",
+        "cert_hash": "9654659be0913124c485bd7cdf49bebe242c62071742ec4f3d8908637aa2a012"
+      }
     },
     {
       "id": "poly_well_cond_d03",
       "file": "poly_well_cond_d03.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d03.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d03.pbench",
       "sha256": "3bc6e896649f34299acf63ccd22767ab86495baaf823e284e9a9e7e9fb5ff314",
+      "compression": "none",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 3.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1308,13 +1723,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 1536,
+        "max_vieta_rel_err": 5.912003210023685e-32,
+        "max_bwd_err_hp": 2.931103398298457e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "3bc6e896649f34299acf63ccd22767ab86495baaf823e284e9a9e7e9fb5ff314",
+        "wire_sha256": "3bc6e896649f34299acf63ccd22767ab86495baaf823e284e9a9e7e9fb5ff314",
+        "certified_utc": "2026-12-16T00:49:03Z",
+        "cert_hash": "8222ea688abbf5a910083334ee4005d2d7e58ccba10350811f438480c78efe55"
+      }
     },
     {
       "id": "poly_well_cond_d05",
       "file": "poly_well_cond_d05.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d05.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d05.pbench",
       "sha256": "5a88ac7b079ab673c9eca48baf9fc90aa0cfd5f368b6fd484348ba8ac207f6eb",
+      "compression": "none",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 5.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1356,13 +1787,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 2560,
+        "max_vieta_rel_err": 7.262718791613725e-32,
+        "max_bwd_err_hp": 4.0619539272659573e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "5a88ac7b079ab673c9eca48baf9fc90aa0cfd5f368b6fd484348ba8ac207f6eb",
+        "wire_sha256": "5a88ac7b079ab673c9eca48baf9fc90aa0cfd5f368b6fd484348ba8ac207f6eb",
+        "certified_utc": "2026-12-16T00:49:03Z",
+        "cert_hash": "dc9299bff67395e07894752f39ac39eae8a38596f7c74a901f95b255390fffe6"
+      }
     },
     {
       "id": "poly_well_cond_d08",
       "file": "poly_well_cond_d08.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d08.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d08.pbench",
       "sha256": "bca78b4ef678683aafcb8cad562855522914c6a7bb51e65731180c31ced433dd",
+      "compression": "none",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 8.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1404,13 +1851,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 4096,
+        "max_vieta_rel_err": 1.0617421345911129e-31,
+        "max_bwd_err_hp": 4.36685477377967e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "bca78b4ef678683aafcb8cad562855522914c6a7bb51e65731180c31ced433dd",
+        "wire_sha256": "bca78b4ef678683aafcb8cad562855522914c6a7bb51e65731180c31ced433dd",
+        "certified_utc": "2026-12-16T00:49:04Z",
+        "cert_hash": "ddcae835b955cefb62c30218edd553300b207c61794a7b0d69ff221cadc524f3"
+      }
     },
     {
       "id": "poly_well_cond_d12",
       "file": "poly_well_cond_d12.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d12.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d12.pbench",
       "sha256": "113784dfac9092b865526c46717ebc8f43eb7f664666ac5317896085908aadbd",
+      "compression": "none",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 12.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1452,13 +1915,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 6144,
+        "max_vieta_rel_err": 1.5462495407255346e-31,
+        "max_bwd_err_hp": 7.324138001749353e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "113784dfac9092b865526c46717ebc8f43eb7f664666ac5317896085908aadbd",
+        "wire_sha256": "113784dfac9092b865526c46717ebc8f43eb7f664666ac5317896085908aadbd",
+        "certified_utc": "2026-12-16T00:49:04Z",
+        "cert_hash": "0b555e98b653e9fdefd0aba337e23ccd3a8781ac4a2364abbd1810245e04af5b"
+      }
     },
     {
       "id": "poly_well_cond_d16",
       "file": "poly_well_cond_d16.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d16.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d16.pbench",
       "sha256": "473766b1b803628eeb3bc8a967e2807ce3f4c9ca6739a265d657fad846e111f6",
+      "compression": "none",
       "summary": "512 well-conditioned Gaussian real polynomials of degree 16.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1500,13 +1979,29 @@
       "num_lanes": 512,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 512,
+        "roots_verified": 8192,
+        "max_vieta_rel_err": 1.5532506712075464e-31,
+        "max_bwd_err_hp": 6.606685943158862e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "473766b1b803628eeb3bc8a967e2807ce3f4c9ca6739a265d657fad846e111f6",
+        "wire_sha256": "473766b1b803628eeb3bc8a967e2807ce3f4c9ca6739a265d657fad846e111f6",
+        "certified_utc": "2026-12-16T00:49:05Z",
+        "cert_hash": "095342e14b938f28241edb9cffeb7312b9c3da3dbf6f88a4305aff882bc74644"
+      }
     },
     {
       "id": "poly_well_cond_d20",
       "file": "poly_well_cond_d20.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d20.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d20.pbench",
       "sha256": "fa7fb19120ac03cc537aa588f7ac7b32e977b8c788983983e0cd5297fc53e267",
+      "compression": "none",
       "summary": "256 well-conditioned Gaussian real polynomials of degree 20.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1548,13 +2043,29 @@
       "num_lanes": 256,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 256,
+        "roots_verified": 5120,
+        "max_vieta_rel_err": 1.929199545663796e-31,
+        "max_bwd_err_hp": 6.398853913125028e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "fa7fb19120ac03cc537aa588f7ac7b32e977b8c788983983e0cd5297fc53e267",
+        "wire_sha256": "fa7fb19120ac03cc537aa588f7ac7b32e977b8c788983983e0cd5297fc53e267",
+        "certified_utc": "2026-12-16T00:49:06Z",
+        "cert_hash": "1c2be00a9b9b0c5f2315efa7dd93dd7a3839204137f45c326ba7be6e24171e13"
+      }
     },
     {
       "id": "poly_well_cond_d32",
       "file": "poly_well_cond_d32.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d32.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d32.pbench",
       "sha256": "1c4d75756d3d7c83702577bfad388a6f292903c598b57c13501f89b25d90bd37",
+      "compression": "none",
       "summary": "256 well-conditioned Gaussian real polynomials of degree 32.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1596,13 +2107,29 @@
       "num_lanes": 256,
       "sampling_policy": "stratified",
       "default_sample_count": 256,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 256,
+        "roots_verified": 8192,
+        "max_vieta_rel_err": 2.7836475677603248e-31,
+        "max_bwd_err_hp": 1.1318772261351744e-31,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "1c4d75756d3d7c83702577bfad388a6f292903c598b57c13501f89b25d90bd37",
+        "wire_sha256": "1c4d75756d3d7c83702577bfad388a6f292903c598b57c13501f89b25d90bd37",
+        "certified_utc": "2026-12-16T00:49:07Z",
+        "cert_hash": "0ce189f20b04951e7c43e48c0c8803f187a95c9fb26098ed54d19470a70be97a"
+      }
     },
     {
       "id": "poly_well_cond_d64",
       "file": "poly_well_cond_d64.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d64.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d64.pbench",
       "sha256": "72061738f1bd6ae7fc831d8422d8ac4093562af2052714960747227c772472a3",
+      "compression": "none",
       "summary": "128 well-conditioned Gaussian real polynomials of degree 64.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1644,13 +2171,29 @@
       "num_lanes": 128,
       "sampling_policy": "stratified",
       "default_sample_count": 128,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 128,
+        "roots_verified": 8192,
+        "max_vieta_rel_err": 4.769275942736036e-31,
+        "max_bwd_err_hp": 1.6989269279154045e-31,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "72061738f1bd6ae7fc831d8422d8ac4093562af2052714960747227c772472a3",
+        "wire_sha256": "72061738f1bd6ae7fc831d8422d8ac4093562af2052714960747227c772472a3",
+        "certified_utc": "2026-12-16T00:49:13Z",
+        "cert_hash": "650b00d6aae8bd029c3713fa4f464b1bc66fa18609dd40eebaecc24cd04119d6"
+      }
     },
     {
       "id": "poly_well_cond_d70",
       "file": "poly_well_cond_d70.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_well_cond_d70.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_d70.pbench",
       "sha256": "a258fc0f4e6d31be7acfd32b6e550f7ecadeb968cbef431e04939e1193c777c2",
+      "compression": "none",
       "summary": "64 well-conditioned Gaussian real polynomials of degree 70.",
       "math_family": "gaussian_dense",
       "failure_modes_targeted": [
@@ -1692,13 +2235,29 @@
       "num_lanes": 64,
       "sampling_policy": "stratified",
       "default_sample_count": 64,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 64,
+        "roots_verified": 4480,
+        "max_vieta_rel_err": 5.013599465759554e-31,
+        "max_bwd_err_hp": 1.301201677225361e-31,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "a258fc0f4e6d31be7acfd32b6e550f7ecadeb968cbef431e04939e1193c777c2",
+        "wire_sha256": "a258fc0f4e6d31be7acfd32b6e550f7ecadeb968cbef431e04939e1193c777c2",
+        "certified_utc": "2026-12-16T00:49:17Z",
+        "cert_hash": "3db9f236e75203bd48f09288ae3807d5fabd139f680baa5172a7f47807d34e71"
+      }
     },
     {
       "id": "poly_wilkinson_mignotte_ortho",
       "file": "poly_wilkinson_mignotte_ortho.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/poly_wilkinson_mignotte_ortho.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_wilkinson_mignotte_ortho.pbench",
       "sha256": "f053f3e6e56d75e57919e259ba1b67b34b3ae034f713f1e13d67e0dda4967a5f",
+      "compression": "none",
       "summary": "Classic ill-conditioned & orthogonal polynomials: Wilkinson W10-W15, Mignotte d8-d12, Chebyshev T12/T16.",
       "math_family": "ill_conditioned_classic",
       "failure_modes_targeted": [
@@ -1741,13 +2300,31 @@
       "num_lanes": 9,
       "sampling_policy": "always_full",
       "default_sample_count": 0,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 9,
+        "roots_verified": 109,
+        "max_vieta_rel_err": 1.2482483946279118e-31,
+        "max_bwd_err_hp": 8.694231755774477e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "f053f3e6e56d75e57919e259ba1b67b34b3ae034f713f1e13d67e0dda4967a5f",
+        "wire_sha256": "f053f3e6e56d75e57919e259ba1b67b34b3ae034f713f1e13d67e0dda4967a5f",
+        "certified_utc": "2026-12-16T00:49:17Z",
+        "cert_hash": "779c33f253e0803828cd1b37f7ca2951c69970a7a9ac3c4958ea5739f924af38"
+      }
     },
     {
       "id": "quartic_cmplx_c1_c3",
-      "file": "quartic_cmplx_c1_c3.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_cmplx_c1_c3.pbench",
-      "sha256": "0424ccd6ff2617331d962182af6a74ba0a196e80926a6a39d5914c6ed4872f30",
+      "file": "quartic_cmplx_c1_c3.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_cmplx_c1_c3.pbench.gz",
+      "sha256": "1abbfcb6b888c86976f7534d006bed890f501f084c8ff89268714d83e78b6e81",
+      "compression": "gzip",
+      "compressed_size_bytes": 513426,
+      "uncompressed_sha256": "0424ccd6ff2617331d962182af6a74ba0a196e80926a6a39d5914c6ed4872f30",
       "summary": "2000 complex-coefficient quartics covering well-separated (C1), wide-scale (C2), and complex near-biquadratic (C3) regimes.",
       "math_family": "complex_quartic",
       "failure_modes_targeted": [
@@ -1785,19 +2362,38 @@
         "count": 2000,
         "lanes": 2000,
         "steps": 1,
-        "size_bytes": 624884
+        "size_bytes": 624884,
+        "compressed_size_bytes": 513426
       },
       "num_polys": 2000,
       "num_lanes": 2000,
       "sampling_policy": "stratified",
       "default_sample_count": 1000,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2000,
+        "roots_verified": 8000,
+        "max_vieta_rel_err": 7.098909767838857e-32,
+        "max_bwd_err_hp": 4.877304688435329e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "0424ccd6ff2617331d962182af6a74ba0a196e80926a6a39d5914c6ed4872f30",
+        "wire_sha256": "1abbfcb6b888c86976f7534d006bed890f501f084c8ff89268714d83e78b6e81",
+        "certified_utc": "2026-12-16T00:49:18Z",
+        "cert_hash": "afe57ace90a91f25b64e7dc8ff54e1312c6a1c90798d13551ea572741be1c502"
+      }
     },
     {
       "id": "quartic_cmplx_near_biquad",
-      "file": "quartic_cmplx_near_biquad.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_cmplx_near_biquad.pbench",
-      "sha256": "9f09a81cc06ca3d0ebeb4dab1e25fd6eccd0337e6e342689209fad57caa5926a",
+      "file": "quartic_cmplx_near_biquad.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_cmplx_near_biquad.pbench.gz",
+      "sha256": "98031b4fa2f49d6ebd473936e2801ac4dd0460ec7d080b18850055e6f15f95a4",
+      "compression": "gzip",
+      "compressed_size_bytes": 460012,
+      "uncompressed_sha256": "9f09a81cc06ca3d0ebeb4dab1e25fd6eccd0337e6e342689209fad57caa5926a",
       "summary": "2000 complex near-biquadratic stress quartics (Families 1-3, |c1|,|c3| in [1e-18,1e-8]) guarding Remark 2024 complex always_d20 monotonicity and O6b-free stability.",
       "math_family": "near_biquadratic_complex",
       "failure_modes_targeted": [
@@ -1840,19 +2436,36 @@
         "count": 2000,
         "lanes": 2000,
         "steps": 1,
-        "size_bytes": 624996
+        "size_bytes": 624996,
+        "compressed_size_bytes": 460012
       },
       "num_polys": 2000,
       "num_lanes": 2000,
       "sampling_policy": "stratified",
       "default_sample_count": 500,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2000,
+        "roots_verified": 8000,
+        "max_vieta_rel_err": 7.712427767223184e-32,
+        "max_bwd_err_hp": 4.7096512587450445e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "9f09a81cc06ca3d0ebeb4dab1e25fd6eccd0337e6e342689209fad57caa5926a",
+        "wire_sha256": "98031b4fa2f49d6ebd473936e2801ac4dd0460ec7d080b18850055e6f15f95a4",
+        "certified_utc": "2026-12-16T00:49:19Z",
+        "cert_hash": "3745711b21ac71d8784e3fb511d5f6ade23a5d0207f234e22556dc6a8338a099"
+      }
     },
     {
       "id": "quartic_extreme_scales",
       "file": "quartic_extreme_scales.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_extreme_scales.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_extreme_scales.pbench",
       "sha256": "eb74b38ba7cacf749c67da19be1599066d282ccb734ecb650c5635aeddb87620",
+      "compression": "none",
       "summary": "Extreme-scale B1-B5 quartics (1e+-100..1e+-120, tiny/huge leading coeff) plus the 5 canonical O5/B6/d20=1 near-biquadratic regressions.",
       "math_family": "extreme_scales_and_regressions",
       "failure_modes_targeted": [
@@ -1903,13 +2516,29 @@
       "default_sample_count": 0,
       "default_gates": {
         "max_bwd_err": 1e-12
+      },
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 15,
+        "roots_verified": 60,
+        "max_vieta_rel_err": 6.586851776547853e-32,
+        "max_bwd_err_hp": 3.3033204315016857e-32,
+        "max_conj_err_hp": 1.3133721229551593e-262,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "eb74b38ba7cacf749c67da19be1599066d282ccb734ecb650c5635aeddb87620",
+        "wire_sha256": "eb74b38ba7cacf749c67da19be1599066d282ccb734ecb650c5635aeddb87620",
+        "certified_utc": "2026-12-16T00:49:19Z",
+        "cert_hash": "c7d55edd40eb05029cc916d8fe39001e3ea81e0fe4a9f36258ac73be9843020c"
       }
     },
     {
       "id": "quartic_extreme_scales_cmplx",
       "file": "quartic_extreme_scales_cmplx.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_extreme_scales_cmplx.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_extreme_scales_cmplx.pbench",
       "sha256": "4014087e6b39bf68a3758fe2f989032a9a095fa6c69b8782b6ae437b0226439b",
+      "compression": "none",
       "summary": "12 complex extreme-scale quartics testing B3 handle_inf_cmplx (|Q|>5.64e102), B4 rmax.imag() overflow/underflow, tiny 1e-70 / huge 1e70 complex roots, and 1e+-280 non-monic scaling.",
       "math_family": "extreme_scales_complex",
       "failure_modes_targeted": [
@@ -1957,13 +2586,31 @@
       "num_lanes": 12,
       "sampling_policy": "always_full",
       "default_sample_count": 0,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 12,
+        "roots_verified": 48,
+        "max_vieta_rel_err": 4.2055979084235397e-32,
+        "max_bwd_err_hp": 2.0127436683548178e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "4014087e6b39bf68a3758fe2f989032a9a095fa6c69b8782b6ae437b0226439b",
+        "wire_sha256": "4014087e6b39bf68a3758fe2f989032a9a095fa6c69b8782b6ae437b0226439b",
+        "certified_utc": "2026-12-16T00:49:19Z",
+        "cert_hash": "d92ada5595743e0a38748dd4d62b23ec4073adc02ffc84b5e0b5b733ebb48fae"
+      }
     },
     {
       "id": "quartic_near_biquad_stress",
-      "file": "quartic_near_biquad_stress.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_near_biquad_stress.pbench",
-      "sha256": "f0e15f667b98dcd9794486248d951c1e293fc5ae6c010144b77101fdf16ef403",
+      "file": "quartic_near_biquad_stress.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_near_biquad_stress.pbench.gz",
+      "sha256": "8624dd9d03f4714d88f0508cdf42c428899d1b801b26288f147382a4efb5d424",
+      "compression": "gzip",
+      "compressed_size_bytes": 622768,
+      "uncompressed_sha256": "f0e15f667b98dcd9794486248d951c1e293fc5ae6c010144b77101fdf16ef403",
       "summary": "4000 real near-biquadratic & d2~0 quartics targeting scale collapse, FMA cancellation, and exact-zero biquadratic gate blind spots.",
       "math_family": "near-biquadratic",
       "failure_modes_targeted": [
@@ -2004,7 +2651,8 @@
         "count": 4000,
         "lanes": 4000,
         "steps": 1,
-        "size_bytes": 1088989
+        "size_bytes": 1088989,
+        "compressed_size_bytes": 622768
       },
       "num_polys": 4000,
       "num_lanes": 4000,
@@ -2012,13 +2660,31 @@
       "default_sample_count": 1500,
       "default_gates": {
         "max_bwd_err": 1e-10
+      },
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 4000,
+        "roots_verified": 16000,
+        "max_vieta_rel_err": 9.16326730631559e-32,
+        "max_bwd_err_hp": 4.749448529860872e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "f0e15f667b98dcd9794486248d951c1e293fc5ae6c010144b77101fdf16ef403",
+        "wire_sha256": "8624dd9d03f4714d88f0508cdf42c428899d1b801b26288f147382a4efb5d424",
+        "certified_utc": "2026-12-16T00:49:19Z",
+        "cert_hash": "a1e1dc1dc95a840b68dd1db444f050ddc5565b8249bdec32c875e7182bed0317"
       }
     },
     {
       "id": "quartic_sample_a",
-      "file": "quartic_sample_a.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_a.pbench",
-      "sha256": "9799e59ae85f32602c997d08160a2aae9aa9e886612153f1841b92ab22a1e1c0",
+      "file": "quartic_sample_a.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_sample_a.pbench.gz",
+      "sha256": "f184fd3d3fc72a641a7483a2657dad4d5c0118de18fcb8c0b2bb2b031be684ec",
+      "compression": "gzip",
+      "compressed_size_bytes": 423945,
+      "uncompressed_sha256": "9799e59ae85f32602c997d08160a2aae9aa9e886612153f1841b92ab22a1e1c0",
       "summary": "2000 real quartics from ACM TOMS Sample A: 4 real roots, log-uniform in [-1e6, 1e6].",
       "math_family": "toms1010_sample_a",
       "failure_modes_targeted": [
@@ -2056,19 +2722,38 @@
         "count": 2000,
         "lanes": 2000,
         "steps": 1,
-        "size_bytes": 800862
+        "size_bytes": 800862,
+        "compressed_size_bytes": 423945
       },
       "num_polys": 2000,
       "num_lanes": 2000,
       "sampling_policy": "stratified",
       "default_sample_count": 1000,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2000,
+        "roots_verified": 8000,
+        "max_vieta_rel_err": 6.270821784122576e-32,
+        "max_bwd_err_hp": 2.215609034544121e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "9799e59ae85f32602c997d08160a2aae9aa9e886612153f1841b92ab22a1e1c0",
+        "wire_sha256": "f184fd3d3fc72a641a7483a2657dad4d5c0118de18fcb8c0b2bb2b031be684ec",
+        "certified_utc": "2026-12-16T00:49:20Z",
+        "cert_hash": "3b19c5a6cb521e7925c4e19bb32a72407ee48abcd0b3b738ecc4516e9fc1ca3f"
+      }
     },
     {
       "id": "quartic_sample_b",
-      "file": "quartic_sample_b.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_b.pbench",
-      "sha256": "98d3af5170eea1cef2f78f917a8120cd2eba30cb560cc243c74a3ddf730dd674",
+      "file": "quartic_sample_b.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_sample_b.pbench.gz",
+      "sha256": "fec48c9cbfd476ba57dbf537adf5eb3383374656481796d49f5ee0d524c2bb22",
+      "compression": "gzip",
+      "compressed_size_bytes": 418290,
+      "uncompressed_sha256": "98d3af5170eea1cef2f78f917a8120cd2eba30cb560cc243c74a3ddf730dd674",
       "summary": "2000 real quartics from ACM TOMS Sample B: 4 real roots, 2 orders-of-magnitude spread.",
       "math_family": "toms1010_sample_b",
       "failure_modes_targeted": [
@@ -2106,19 +2791,38 @@
         "count": 2000,
         "lanes": 2000,
         "steps": 1,
-        "size_bytes": 800864
+        "size_bytes": 800864,
+        "compressed_size_bytes": 418290
       },
       "num_polys": 2000,
       "num_lanes": 2000,
       "sampling_policy": "stratified",
       "default_sample_count": 1000,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2000,
+        "roots_verified": 8000,
+        "max_vieta_rel_err": 6.493880382011219e-32,
+        "max_bwd_err_hp": 2.795081032919307e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "98d3af5170eea1cef2f78f917a8120cd2eba30cb560cc243c74a3ddf730dd674",
+        "wire_sha256": "fec48c9cbfd476ba57dbf537adf5eb3383374656481796d49f5ee0d524c2bb22",
+        "certified_utc": "2026-12-16T00:49:20Z",
+        "cert_hash": "19ae237f5964557c061b9e21fbc5680f6095706f9fa7bc8d927ddc54419ab166"
+      }
     },
     {
       "id": "quartic_sample_c",
-      "file": "quartic_sample_c.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_c.pbench",
-      "sha256": "825261eb1fb9cdf904a6598872d0d66dea772c18b28a7f313d1a2c35a5909428",
+      "file": "quartic_sample_c.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_sample_c.pbench.gz",
+      "sha256": "1d60239e71c39253c22af8e94b7a2f5f94503f9bff2135775269765af640e411",
+      "compression": "gzip",
+      "compressed_size_bytes": 425127,
+      "uncompressed_sha256": "825261eb1fb9cdf904a6598872d0d66dea772c18b28a7f313d1a2c35a5909428",
       "summary": "2000 real quartics from ACM TOMS Sample C: 2 real + 1 complex conjugate pair.",
       "math_family": "toms1010_sample_c",
       "failure_modes_targeted": [
@@ -2156,19 +2860,38 @@
         "count": 2000,
         "lanes": 2000,
         "steps": 1,
-        "size_bytes": 800855
+        "size_bytes": 800855,
+        "compressed_size_bytes": 425127
       },
       "num_polys": 2000,
       "num_lanes": 2000,
       "sampling_policy": "stratified",
       "default_sample_count": 1000,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2000,
+        "roots_verified": 8000,
+        "max_vieta_rel_err": 7.754650723334539e-32,
+        "max_bwd_err_hp": 2.3364834920771062e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "825261eb1fb9cdf904a6598872d0d66dea772c18b28a7f313d1a2c35a5909428",
+        "wire_sha256": "1d60239e71c39253c22af8e94b7a2f5f94503f9bff2135775269765af640e411",
+        "certified_utc": "2026-12-16T00:49:21Z",
+        "cert_hash": "b600d76e9001dd3a14086fe12f07ec8c5d6f6fa1d407ed3da3e0d40c8f58403c"
+      }
     },
     {
       "id": "quartic_sample_d",
-      "file": "quartic_sample_d.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_d.pbench",
-      "sha256": "e00511c5629894d8d36464a694a83a16a8b52d3865c756feda04a577fa06529e",
+      "file": "quartic_sample_d.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_sample_d.pbench.gz",
+      "sha256": "0930fffa85e075add4646506ec29dcc4480cbcf947d4aa58151472f1b8d7712f",
+      "compression": "gzip",
+      "compressed_size_bytes": 411168,
+      "uncompressed_sha256": "e00511c5629894d8d36464a694a83a16a8b52d3865c756feda04a577fa06529e",
       "summary": "2000 real quartics from ACM TOMS Sample D: 2 complex conjugate pairs.",
       "math_family": "toms1010_sample_d",
       "failure_modes_targeted": [
@@ -2206,19 +2929,38 @@
         "count": 2000,
         "lanes": 2000,
         "steps": 1,
-        "size_bytes": 800847
+        "size_bytes": 800847,
+        "compressed_size_bytes": 411168
       },
       "num_polys": 2000,
       "num_lanes": 2000,
       "sampling_policy": "stratified",
       "default_sample_count": 1000,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2000,
+        "roots_verified": 8000,
+        "max_vieta_rel_err": 8.433882608326282e-32,
+        "max_bwd_err_hp": 2.21078621126034e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "e00511c5629894d8d36464a694a83a16a8b52d3865c756feda04a577fa06529e",
+        "wire_sha256": "0930fffa85e075add4646506ec29dcc4480cbcf947d4aa58151472f1b8d7712f",
+        "certified_utc": "2026-12-16T00:49:22Z",
+        "cert_hash": "c7001840e78cf1054c6011ffa8878eb4d23ffc865913da4e6cdfe3ab1fb99983"
+      }
     },
     {
       "id": "quartic_sample_e",
-      "file": "quartic_sample_e.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_e.pbench",
-      "sha256": "1ffc87010099a54d5226600936a9d302fcfe03dd0e9afdb1651431d2942d08b8",
+      "file": "quartic_sample_e.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_sample_e.pbench.gz",
+      "sha256": "8b67b825bc00c74566ebfb322674c8e47720e19ee2748377b4f27cc8381bf0c0",
+      "compression": "gzip",
+      "compressed_size_bytes": 343767,
+      "uncompressed_sha256": "1ffc87010099a54d5226600936a9d302fcfe03dd0e9afdb1651431d2942d08b8",
       "summary": "2000 real quartics from ACM TOMS Sample E: Random coefficients in [-1e4, 1e4].",
       "math_family": "toms1010_sample_e",
       "failure_modes_targeted": [
@@ -2256,19 +2998,38 @@
         "count": 2000,
         "lanes": 2000,
         "steps": 1,
-        "size_bytes": 544832
+        "size_bytes": 544832,
+        "compressed_size_bytes": 343767
       },
       "num_polys": 2000,
       "num_lanes": 2000,
       "sampling_policy": "stratified",
       "default_sample_count": 1000,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2000,
+        "roots_verified": 8000,
+        "max_vieta_rel_err": 6.875633615095312e-32,
+        "max_bwd_err_hp": 2.903317960729388e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "1ffc87010099a54d5226600936a9d302fcfe03dd0e9afdb1651431d2942d08b8",
+        "wire_sha256": "8b67b825bc00c74566ebfb322674c8e47720e19ee2748377b4f27cc8381bf0c0",
+        "certified_utc": "2026-12-16T00:49:22Z",
+        "cert_hash": "3f9d9cc0836f6d233b54cd7b44d584d02337d4a9898de3e6d26ec17321267408"
+      }
     },
     {
       "id": "quartic_sample_f",
-      "file": "quartic_sample_f.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_sample_f.pbench",
-      "sha256": "9584b3cb7681db75ce2bfb321fc668286b7032f1924c8481aef53ad6bb055776",
+      "file": "quartic_sample_f.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_sample_f.pbench.gz",
+      "sha256": "12b3484c7054699ff4daa1d55f00153a3c57efc696d634239a9ab79ebdd7d63b",
+      "compression": "gzip",
+      "compressed_size_bytes": 330505,
+      "uncompressed_sha256": "9584b3cb7681db75ce2bfb321fc668286b7032f1924c8481aef53ad6bb055776",
       "summary": "2000 real quartics from ACM TOMS Sample F: Remark 2022 Sample F: random monic coeffs in [-10, 10] with d=1.",
       "math_family": "toms1010_sample_f",
       "failure_modes_targeted": [
@@ -2306,19 +3067,36 @@
         "count": 2000,
         "lanes": 2000,
         "steps": 1,
-        "size_bytes": 544861
+        "size_bytes": 544861,
+        "compressed_size_bytes": 330505
       },
       "num_polys": 2000,
       "num_lanes": 2000,
       "sampling_policy": "stratified",
       "default_sample_count": 1000,
-      "default_gates": {}
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2000,
+        "roots_verified": 8000,
+        "max_vieta_rel_err": 6.913207685068107e-32,
+        "max_bwd_err_hp": 2.5698952409433896e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "9584b3cb7681db75ce2bfb321fc668286b7032f1924c8481aef53ad6bb055776",
+        "wire_sha256": "12b3484c7054699ff4daa1d55f00153a3c57efc696d634239a9ab79ebdd7d63b",
+        "certified_utc": "2026-12-16T00:49:23Z",
+        "cert_hash": "0609f5027f421ef93cac47ae1e55a7d8c7614084d55683a5454a169a7b5faea0"
+      }
     },
     {
       "id": "quartic_toms_table1_26",
       "file": "quartic_toms_table1_26.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/quartic_toms_table1_26.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/quartic_toms_table1_26.pbench",
       "sha256": "76091d2ec3fba34ebdb219adb7b61da0817ae1c66e89cb01648189607a5813fb",
+      "compression": "none",
       "summary": "All 26 canonical ACM TOMS Algorithm 1010 Table 1 + Remark 2022/2024 cases (plus accuracytest variants 115, 118) with both 256-bit MPSolve roots and exact planted Vieta roots.",
       "math_family": "toms1010_table1",
       "failure_modes_targeted": [
@@ -2371,13 +3149,29 @@
       "default_sample_count": 0,
       "default_gates": {
         "max_bwd_err": 5e-15
+      },
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 28,
+        "roots_verified": 112,
+        "max_vieta_rel_err": 6.741453386362164e-32,
+        "max_bwd_err_hp": 1.232595164407835e-32,
+        "max_conj_err_hp": 2.0576886812773558e-32,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "76091d2ec3fba34ebdb219adb7b61da0817ae1c66e89cb01648189607a5813fb",
+        "wire_sha256": "76091d2ec3fba34ebdb219adb7b61da0817ae1c66e89cb01648189607a5813fb",
+        "certified_utc": "2026-12-16T00:49:23Z",
+        "cert_hash": "e90116430666ec0207db3d72368a1d38dbb84b07b00c65d796f3c26587d02695"
       }
     },
     {
       "id": "warm_cmplx_poly_d08_delta_1e-4",
       "file": "warm_cmplx_poly_d08_delta_1e-4.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_cmplx_poly_d08_delta_1e-4.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/warm_cmplx_poly_d08_delta_1e-4.pbench",
       "sha256": "612fd3601e835f817dc67432d24312fb128bd55fb1d5872b5c13dcdb158e5266",
+      "compression": "none",
       "summary": "64 independent complex warm-start continuation trajectories x 10 steps (deg=8, delta=1e-4).",
       "math_family": "warm_start_continuation_complex",
       "failure_modes_targeted": [
@@ -2421,13 +3215,29 @@
       "default_sample_count": 32,
       "default_gates": {
         "max_bwd_err": 1e-11
+      },
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 640,
+        "roots_verified": 5120,
+        "max_vieta_rel_err": 9.475529843523495e-32,
+        "max_bwd_err_hp": 4.61917217842451e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "612fd3601e835f817dc67432d24312fb128bd55fb1d5872b5c13dcdb158e5266",
+        "wire_sha256": "612fd3601e835f817dc67432d24312fb128bd55fb1d5872b5c13dcdb158e5266",
+        "certified_utc": "2026-12-16T00:49:23Z",
+        "cert_hash": "88b118760c68563cfd862e23c25768b4649d33ff19a8f1cc52cdd0a345e9f6c6"
       }
     },
     {
       "id": "warm_cmplx_quartic_delta_1e-4",
       "file": "warm_cmplx_quartic_delta_1e-4.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_cmplx_quartic_delta_1e-4.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/warm_cmplx_quartic_delta_1e-4.pbench",
       "sha256": "f2e9f5011d54b2cbcad1dab2c0ecd923b277f601bf25b441418a2c171a181b9a",
+      "compression": "none",
       "summary": "128 independent complex warm-start continuation trajectories x 10 steps (deg=4, delta=1e-4).",
       "math_family": "warm_start_continuation_complex",
       "failure_modes_targeted": [
@@ -2471,13 +3281,31 @@
       "default_sample_count": 64,
       "default_gates": {
         "max_bwd_err": 1e-11
+      },
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 1280,
+        "roots_verified": 5120,
+        "max_vieta_rel_err": 5.883121698465562e-32,
+        "max_bwd_err_hp": 3.002045175563971e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "f2e9f5011d54b2cbcad1dab2c0ecd923b277f601bf25b441418a2c171a181b9a",
+        "wire_sha256": "f2e9f5011d54b2cbcad1dab2c0ecd923b277f601bf25b441418a2c171a181b9a",
+        "certified_utc": "2026-12-16T00:49:24Z",
+        "cert_hash": "0989d6b615d0f69bc1273d8c47c2da2e950a26a00a0b695118a4135176fe9667"
       }
     },
     {
       "id": "warm_poly_d08_delta_1e-4",
-      "file": "warm_poly_d08_delta_1e-4.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_poly_d08_delta_1e-4.pbench",
-      "sha256": "9e847f436ade7f6bafa9528d895e8ee1d8e6797437e2a1cfe4baa9eb7f814022",
+      "file": "warm_poly_d08_delta_1e-4.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/warm_poly_d08_delta_1e-4.pbench.gz",
+      "sha256": "0a780ba8fabbf008f0d5c2d6540c0ac93626cb2eaa8e8a4dd5afd5b7d557952b",
+      "compression": "gzip",
+      "compressed_size_bytes": 394061,
+      "uncompressed_sha256": "9e847f436ade7f6bafa9528d895e8ee1d8e6797437e2a1cfe4baa9eb7f814022",
       "summary": "128 independent warm-start continuation trajectories x 10 steps (deg=8, delta=1e-4).",
       "math_family": "warm_start_continuation",
       "failure_modes_targeted": [
@@ -2514,7 +3342,8 @@
         "count": 1280,
         "lanes": 128,
         "steps": 10,
-        "size_bytes": 646536
+        "size_bytes": 646536,
+        "compressed_size_bytes": 394061
       },
       "num_polys": 1280,
       "num_lanes": 128,
@@ -2522,13 +3351,31 @@
       "default_sample_count": 64,
       "default_gates": {
         "max_bwd_err": 1e-11
+      },
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 1280,
+        "roots_verified": 10240,
+        "max_vieta_rel_err": 1.0950984104773046e-31,
+        "max_bwd_err_hp": 4.544103967272069e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "9e847f436ade7f6bafa9528d895e8ee1d8e6797437e2a1cfe4baa9eb7f814022",
+        "wire_sha256": "0a780ba8fabbf008f0d5c2d6540c0ac93626cb2eaa8e8a4dd5afd5b7d557952b",
+        "certified_utc": "2026-12-16T00:49:24Z",
+        "cert_hash": "b87444666eeeee1dfe316a956e6612e640dba7150a7cb4701d2e369982af9f58"
       }
     },
     {
       "id": "warm_quartic_delta_1e-4",
-      "file": "warm_quartic_delta_1e-4.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_quartic_delta_1e-4.pbench",
-      "sha256": "b5d7f36ef50a3bd319e9ea7973c3b5fd0db2f1995e12a9b7a4a7343e2f1c8fd7",
+      "file": "warm_quartic_delta_1e-4.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/warm_quartic_delta_1e-4.pbench.gz",
+      "sha256": "53ca97bd89f2ab3b6ba1abd64862df040c84dcdbc37d18b8f8dda0f6980a830f",
+      "compression": "gzip",
+      "compressed_size_bytes": 410641,
+      "uncompressed_sha256": "b5d7f36ef50a3bd319e9ea7973c3b5fd0db2f1995e12a9b7a4a7343e2f1c8fd7",
       "summary": "256 independent warm-start continuation trajectories x 10 steps (deg=4, delta=1e-4).",
       "math_family": "warm_start_continuation",
       "failure_modes_targeted": [
@@ -2565,7 +3412,8 @@
         "count": 2560,
         "lanes": 256,
         "steps": 10,
-        "size_bytes": 718728
+        "size_bytes": 718728,
+        "compressed_size_bytes": 410641
       },
       "num_polys": 2560,
       "num_lanes": 256,
@@ -2573,13 +3421,31 @@
       "default_sample_count": 128,
       "default_gates": {
         "max_bwd_err": 1e-11
+      },
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2560,
+        "roots_verified": 10240,
+        "max_vieta_rel_err": 7.432967347060277e-32,
+        "max_bwd_err_hp": 3.2875314380879226e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "b5d7f36ef50a3bd319e9ea7973c3b5fd0db2f1995e12a9b7a4a7343e2f1c8fd7",
+        "wire_sha256": "53ca97bd89f2ab3b6ba1abd64862df040c84dcdbc37d18b8f8dda0f6980a830f",
+        "certified_utc": "2026-12-16T00:49:25Z",
+        "cert_hash": "de86590f95311f510c3db65a9b34474d3782c235f32a390b00bdc031a13f8efc"
       }
     },
     {
       "id": "warm_quartic_delta_1e-6",
-      "file": "warm_quartic_delta_1e-6.pbench",
-      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v5/warm_quartic_delta_1e-6.pbench",
-      "sha256": "766218b645e8fd6b36f2d530f8f7d5900d5695959a3cd7117b78e9d253b66e59",
+      "file": "warm_quartic_delta_1e-6.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/warm_quartic_delta_1e-6.pbench.gz",
+      "sha256": "301efea7b444edef535b0c6b6498723408c18088c4de89502d1211d7774ad875",
+      "compression": "gzip",
+      "compressed_size_bytes": 391600,
+      "uncompressed_sha256": "766218b645e8fd6b36f2d530f8f7d5900d5695959a3cd7117b78e9d253b66e59",
       "summary": "256 independent warm-start continuation trajectories x 10 steps (deg=4, delta=1e-6).",
       "math_family": "warm_start_continuation",
       "failure_modes_targeted": [
@@ -2616,7 +3482,8 @@
         "count": 2560,
         "lanes": 256,
         "steps": 10,
-        "size_bytes": 718728
+        "size_bytes": 718728,
+        "compressed_size_bytes": 391600
       },
       "num_polys": 2560,
       "num_lanes": 256,
@@ -2624,6 +3491,21 @@
       "default_sample_count": 128,
       "default_gates": {
         "max_bwd_err": 1e-11
+      },
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 2560,
+        "roots_verified": 10240,
+        "max_vieta_rel_err": 7.597802800917883e-32,
+        "max_bwd_err_hp": 3.6503248995032334e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "766218b645e8fd6b36f2d530f8f7d5900d5695959a3cd7117b78e9d253b66e59",
+        "wire_sha256": "301efea7b444edef535b0c6b6498723408c18088c4de89502d1211d7774ad875",
+        "certified_utc": "2026-12-16T00:49:25Z",
+        "cert_hash": "cba891a3b1348aa2d02503e863c64fb496d9e9aa1e4925660ccf943da373ac15"
       }
     }
   ]

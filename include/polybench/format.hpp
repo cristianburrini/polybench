@@ -177,15 +177,22 @@ inline double dd_abs(const DDComplex& a) {
     return std::hypot(a.re_hi + a.re_lo, a.im_hi + a.im_lo);
 }
 
-// IEEE 802.3 CRC-32 (polynomial 0xEDB88320)
+// IEEE 802.3 CRC-32 (polynomial 0xEDB88320, 256-entry lookup table for fast large-shard verification)
 inline std::uint32_t crc32_ieee(const std::uint8_t* data, std::size_t len) {
+    static const std::array<std::uint32_t, 256> table = []() {
+        std::array<std::uint32_t, 256> t{};
+        for (std::uint32_t i = 0; i < 256; ++i) {
+            std::uint32_t c = i;
+            for (int b = 0; b < 8; ++b) {
+                c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+            }
+            t[i] = c;
+        }
+        return t;
+    }();
     std::uint32_t crc = 0xFFFFFFFFu;
     for (std::size_t i = 0; i < len; ++i) {
-        crc ^= static_cast<std::uint32_t>(data[i]);
-        for (int b = 0; b < 8; ++b) {
-            std::uint32_t mask = static_cast<std::uint32_t>(-static_cast<std::int32_t>(crc & 1u));
-            crc = (crc >> 1) ^ (0xEDB88320u & mask);
-        }
+        crc = table[(crc ^ static_cast<std::uint32_t>(data[i])) & 0xFFu] ^ (crc >> 8);
     }
     return ~crc;
 }

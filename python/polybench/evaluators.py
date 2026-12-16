@@ -34,6 +34,7 @@ class TimingStats:
     ns_per_poly_min: float = 0.0
     mpolys_per_sec: float = 0.0
     timed_window_ms: float = 0.0
+    working_set_bytes: int = 0
     inner_iters: int = 1
     repeats: int = 0
 
@@ -236,7 +237,8 @@ class ForwardAccuracyEvaluator(IEvaluator):
 
     def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
         return (
-            resp.eval_mode not in (EvalMode.REAL_INTERVAL, EvalMode.FIRST_ROOT)
+            len(ds.oracle_roots_dd) > 0
+            and resp.eval_mode not in (EvalMode.REAL_INTERVAL, EvalMode.FIRST_ROOT)
             and not resp.has_interval_roots
             and resp.first_root is None
         )
@@ -357,7 +359,8 @@ class RealRootEvaluator(IEvaluator):
 
     def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
         return (
-            (not ds.header.is_complex_coeffs)
+            len(ds.oracle_roots_dd) > 0
+            and (not ds.header.is_complex_coeffs)
             and (resp.nreal is not None)
             and not resp.has_interval_roots
             and resp.first_root is None
@@ -425,7 +428,8 @@ class IntervalRealRootEvaluator(IEvaluator):
 
     def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
         return (
-            (not ds.header.is_complex_coeffs)
+            len(ds.oracle_roots_dd) > 0
+            and (not ds.header.is_complex_coeffs)
             and (resp.nreal is not None)
             and (resp.has_interval_roots or resp.eval_mode == EvalMode.REAL_INTERVAL)
         )
@@ -518,7 +522,7 @@ class FirstRootEvaluator(IEvaluator):
     name = "FirstRootEvaluator"
 
     def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
-        return (not ds.header.is_complex_coeffs) and (resp.first_root is not None) and (resp.hit_mask is not None)
+        return len(ds.oracle_roots_dd) > 0 and (not ds.header.is_complex_coeffs) and (resp.first_root is not None) and (resp.hit_mask is not None)
 
     def evaluate_dataset(
         self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
@@ -606,7 +610,7 @@ class CertificationSoundnessEvaluator(IEvaluator):
     name = "CertificationSoundnessEvaluator"
 
     def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
-        return (resp.radii is not None) and (resp.root_status is not None) and (not coeff_downcast)
+        return len(ds.oracle_roots_dd) > 0 and (resp.radii is not None) and (resp.root_status is not None) and (not coeff_downcast)
 
     def evaluate_dataset(
         self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
@@ -697,7 +701,7 @@ class DiagnosticsCalibrationEvaluator(IEvaluator):
     name = "DiagnosticsCalibrationEvaluator"
 
     def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
-        return (resp.cond is not None) or (resp.berr is not None)
+        return len(ds.oracle_roots_dd) > 0 and ((resp.cond is not None) or (resp.berr is not None))
 
     def evaluate_dataset(
         self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
@@ -786,3 +790,74 @@ class PerformanceEvaluator(IEvaluator):
         out.scalars["mpolys_per_sec"] = timing.mpolys_per_sec
         out.scalars["timed_window_ms"] = timing.timed_window_ms
         out.scalars["inner_iters"] = float(timing.inner_iters)
+        out.scalars["working_set_bytes"] = float(timing.working_set_bytes)
+        total_iters = float(max(1, timing.repeats) * max(1, timing.inner_iters))
+        out.scalars["soak_iterations"] = total_iters
+        out.scalars["soak_total_polys"] = total_iters * float(ds.num_polys)
+        out.scalars["soak_elapsed_ms"] = timing.timed_window_ms
+
+
+class ProceduralGraphicsSanityEvaluator(IEvaluator):
+    name = "ProceduralGraphicsSanityEvaluator"
+
+    def supports(self, ds: LoadedDataset, solver: SolverMetadata, resp: MultiLaneResponse, coeff_downcast: bool) -> bool:
+        return (
+            len(ds.oracle_roots_dd) == 0
+            and (not ds.header.is_complex_coeffs)
+            and (
+                resp.first_root is not None
+                or resp.has_interval_roots
+                or resp.eval_mode in (EvalMode.FIRST_ROOT, EvalMode.REAL_INTERVAL)
+            )
+        )
+
+    def evaluate_dataset(
+        self, ds: LoadedDataset, resp: MultiLaneResponse, timing: TimingStats,
+        out: DatasetMetrics, failures: List[FailureRecord]
+    ) -> None:
+        tmin, tmax = resp.interval_min, resp.interval_max
+        tol_bnd = 1e-6 * max(1.0, abs(tmin), abs(tmax))
+        non_finite, out_of_bounds, hits = 0, 0, 0
+        bwd_errs: List[float] = []
+
+        for i in range(ds.num_polys):
+            if resp.first_root is not None and resp.hit_mask is not None:
+                if resp.hit_mask[i]:
+                    hits += 1
+                    t = float(resp.first_root[i])
+                    if not math.isfinite(t):
+                        non_finite += 1
+                        _add_failure(failures, ds, i, self.name, "Non-finite procedural first_root")
+                    elif t < tmin - tol_bnd or t > tmax + tol_bnd:
+                        out_of_bounds += 1
+                        _add_failure(failures, ds, i, self.name, f"Out-of-bounds procedural first_root={t:.3e}")
+                    else:
+                        bwd_errs.append(normwise_bwd_err(ds.coeffs_f64[i], complex(t, 0.0)))
+            elif resp.nreal is not None:
+                nr = int(resp.nreal[i])
+                if nr < 0 or nr > int(ds.records[i].degree):
+                    non_finite += 1
+                    _add_failure(failures, ds, i, self.name, f"Invalid nreal={nr}")
+                    continue
+                if nr > 0:
+                    hits += 1
+                z = np.asarray(resp.roots[i])
+                for r in range(nr):
+                    x = float(np.real(z[r]))
+                    if not math.isfinite(x):
+                        non_finite += 1
+                        _add_failure(failures, ds, i, self.name, "Non-finite procedural interval root")
+                    elif x < tmin - tol_bnd or x > tmax + tol_bnd:
+                        out_of_bounds += 1
+                        _add_failure(failures, ds, i, self.name, f"Out-of-bounds procedural interval root={x:.3e}")
+                    else:
+                        bwd_errs.append(normwise_bwd_err(ds.coeffs_f64[i], complex(x, 0.0)))
+
+        bs = np.sort(bwd_errs) if bwd_errs else np.array([], dtype=np.float64)
+        out.scalars["non_finite_count"] = float(non_finite)
+        out.scalars["out_of_bounds_count"] = float(out_of_bounds)
+        out.scalars["procedural_hit_rate"] = (hits / ds.num_polys) if ds.num_polys else 0.0
+        out.scalars["bwd_median"] = float(np.quantile(bs, 0.50)) if len(bs) else 0.0
+        out.scalars["bwd_p99"] = float(np.quantile(bs, 0.99)) if len(bs) else 0.0
+        out.scalars["bwd_p999"] = float(np.quantile(bs, 0.999)) if len(bs) else 0.0
+        out.scalars["bwd_max"] = float(bs[-1]) if len(bs) else 0.0

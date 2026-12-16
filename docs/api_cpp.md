@@ -129,6 +129,55 @@ int main() {
 | `req.eval_mode` | `STANDARD`, `REAL_ONLY`, `CERTIFIED`, `DIAGNOSED`, `REAL_INTERVAL`, `FIRST_ROOT` |
 | `req.options` | `interval_min`, `interval_max`, `rel_tol`, `abs_tol`, `target_digits`, `polish_level` |
 
-## 5. Binary Interop Guarantee
+---
 
-`.pbench` files written by Python (`polybench.write_pbench_file`) and C++ (`polybench::write_pbench_file`) are byte-compatible and verified by `test_cpp_python_binary_interop`.
+## 5. Transparent `.pbench.gz` Decompression (`gzip.hpp`)
+
+`PbenchReader::load_file()` and `PbenchReader::load_bytes()` automatically detect the RFC 1952 gzip magic bytes (`0x1f 0x8b`) and inflate `.pbench.gz` streams in-memory using the zero-dependency header-only inflater in [`include/polybench/gzip.hpp`](../include/polybench/gzip.hpp) (with RFC 1952 CRC-32 and ISIZE verification).
+
+`DatasetStore` supports both compressed `.pbench.gz` shards and pre-decompressed `.pbench` caches:
+- `CatalogQuery::exclude_tags` filters out heavy tiers (e.g., `q.exclude_tags = {"soak", "tier_c"}`).
+- `ManifestDataset` exposes `compression`, `compressed_size_bytes`, `uncompressed_size_bytes`, `uncompressed_sha256`, and `cert_hash` / `cert_version`.
+
+---
+
+## 6. Bounded-RAM Streaming Soak & Procedural Generators (`v1.9.0`)
+
+### A. Streaming Multi-Shard Evaluation (`Runner::compare_streaming`)
+
+Instead of pre-loading every shard into RAM simultaneously, stream shards one by one through `DatasetStore`:
+
+```cpp
+CatalogQuery q;
+q.recommended_for = "nightly_soak";
+auto entries = store.query(q);
+
+RunConfig cfg;
+cfg.bench_repeats = 5;
+cfg.min_bench_ms = 2000.0;
+BenchmarkReport rep = runner.compare_streaming({&adapter}, store, entries, cfg);
+```
+
+Each shard is loaded, evaluated, and destroyed before the next shard is inflated, keeping peak memory bounded by the largest single shard. `PerformanceEvaluator` records `working_set_bytes`, `soak_polys_evaluated`, `soak_batch_p50_ms`, `soak_batch_p99_ms`, and `soak_batch_max_ms`.
+
+### B. Deterministic Procedural Soak (`generators.hpp` & `Runner::run_procedural_soak`)
+
+For 256k–100M polynomial DRAM / OpenMP / CUDA soak runs without gigabyte disk shards, use the deterministic SplitMix64 generator library in [`include/polybench/generators.hpp`](../include/polybench/generators.hpp):
+
+```cpp
+ProceduralSoakConfig soak;
+soak.recipe = "near_biquad_fam123_real"; // or list via list_procedural_recipes()
+soak.total_polys = 1'000'000;
+soak.chunk_size = 65536;
+soak.seed = 0x504F4C5942454E43ULL;
+
+BenchmarkReport rep = runner.run_procedural_soak({&adapter}, soak, cfg);
+```
+
+Oracle-free evaluators (`BackwardStabilityEvaluator`, `PerformanceEvaluator`, `CertificationSoundnessEvaluator`, `ProceduralGraphicsSanityEvaluator`) run automatically while oracle-dependent evaluators safely skip empty oracle arrays.
+
+---
+
+## 7. Binary Interop Guarantee
+
+`.pbench` and `.pbench.gz` files written by Python (`polybench.write_pbench_file`) and C++ (`polybench::write_pbench_file`) are byte-compatible and verified by `test_cpp_python_binary_interop` and `test_gzip_cpp_python_interop`.

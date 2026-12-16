@@ -1,0 +1,230 @@
+{
+  "manifest_version": 1,
+  "name": "polybench-soak-datasets-v6",
+  "datasets": [
+    {
+      "id": "soak_gfx_ray_torus_d04_100k",
+      "file": "soak_gfx_ray_torus_d04_100k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/soak_gfx_ray_torus_d04_100k.pbench.gz",
+      "sha256": "58dc9b4226522a899f02530341d40de3e7383a9813377ffd16af1f62447041ec",
+      "compression": "gzip",
+      "compressed_size_bytes": 17259431,
+      "uncompressed_sha256": "586e4640e0464290dfb44747b5df4f460b2b87fd420d5dd33975e12e3b7d5528",
+      "summary": "100,000 authentic 3D ray-torus intersection quartics on [0, 1] (20% hit / 75% miss / 5% grazing silhouettes) with 256-bit MPSolve oracle roots for deep false-miss/hit & GPU soak.",
+      "math_family": "ray_torus_intersection",
+      "failure_modes_targeted": [
+        "false_miss",
+        "false_hit",
+        "grazing_tangent",
+        "gpu_soak"
+      ],
+      "domain_tags": [
+        "graphics",
+        "ray_tracing"
+      ],
+      "tags": [
+        "graphics",
+        "ray_tracing",
+        "quartic",
+        "real",
+        "soak",
+        "large_n_soak",
+        "pareto"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 9.108649012396963,
+        "p95": 278.77103568099415,
+        "max": 2458625.238876179
+      },
+      "recommended_for": [
+        "soak",
+        "nightly",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 100000,
+        "lanes": 100000,
+        "steps": 1,
+        "size_bytes": 27201019,
+        "compressed_size_bytes": 17259431
+      },
+      "num_polys": 100000,
+      "num_lanes": 100000,
+      "sampling_policy": "stratified",
+      "default_sample_count": 10000,
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 100000,
+        "roots_verified": 400000,
+        "max_vieta_rel_err": 8.730964457753388e-32,
+        "max_bwd_err_hp": 3.2630228401387455e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "586e4640e0464290dfb44747b5df4f460b2b87fd420d5dd33975e12e3b7d5528",
+        "wire_sha256": "58dc9b4226522a899f02530341d40de3e7383a9813377ffd16af1f62447041ec",
+        "certified_utc": "2026-12-16T00:49:38Z",
+        "cert_hash": "e992dba40828ea5d675b2c0f61fbccc79c0cd208b93a4918190efe4107a5f650"
+      }
+    },
+    {
+      "id": "soak_quartic_near_biquad_200k",
+      "file": "soak_quartic_near_biquad_200k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/soak_quartic_near_biquad_200k.pbench.gz",
+      "sha256": "b22605abd4c7b9620e1f60695512e303b80c62c57a2770e86b0c2bcce547e302",
+      "compression": "gzip",
+      "compressed_size_bytes": 22106005,
+      "uncompressed_sha256": "76c8c5c0f49205ecf2bcd2f49dec3ecd7d39212d61e552c3a82aa792e3e0726a",
+      "summary": "200,000 real near-biquadratic quartics across Families 1-3 (d<0 & d>0, log10|b| in [-20,-8] U {0}, log10|c1|,|c3| in [-18,-8]) matching ACM TOMS Remark 2024 failure campaign scale with 256-bit MPSolve oracle roots.",
+      "math_family": "near-biquadratic",
+      "failure_modes_targeted": [
+        "d2_near_zero_scale_collapse",
+        "fma_cancellation",
+        "always_d20_inversion",
+        "statistical_tail_soak"
+      ],
+      "domain_tags": [
+        "toms1010_remark",
+        "ellipsoid_md"
+      ],
+      "tags": [
+        "quartic",
+        "near-biquad",
+        "real",
+        "soak",
+        "large_n_soak",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.5000000000000001,
+        "p95": 0.5000000002761866,
+        "max": 0.5000000045247183
+      },
+      "recommended_for": [
+        "soak",
+        "nightly",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 200000,
+        "lanes": 200000,
+        "steps": 1,
+        "size_bytes": 54401095,
+        "compressed_size_bytes": 22106005
+      },
+      "num_polys": 200000,
+      "num_lanes": 200000,
+      "sampling_policy": "stratified",
+      "default_sample_count": 20000,
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 200000,
+        "roots_verified": 800000,
+        "max_vieta_rel_err": 9.83663731029981e-32,
+        "max_bwd_err_hp": 4.918318655149905e-32,
+        "max_conj_err_hp": 1.1707982235862478e-165,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "76c8c5c0f49205ecf2bcd2f49dec3ecd7d39212d61e552c3a82aa792e3e0726a",
+        "wire_sha256": "b22605abd4c7b9620e1f60695512e303b80c62c57a2770e86b0c2bcce547e302",
+        "certified_utc": "2026-12-16T00:49:59Z",
+        "cert_hash": "1a9ef49ab626d4ccf15b721ebe99aac90ce09a72f15901894771f7132067c370"
+      }
+    },
+    {
+      "id": "soak_quartic_sample_f_100k",
+      "file": "soak_quartic_sample_f_100k.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/soak_quartic_sample_f_100k.pbench.gz",
+      "sha256": "c618347009a279197c337c97f48f8f31138a2604b7560910c2f793c726a04f71",
+      "compression": "gzip",
+      "compressed_size_bytes": 16364844,
+      "uncompressed_sha256": "590923d95b58a797ed53b00dde89cb9f585500eb152153ded77122d3154f996b",
+      "summary": "100,000 ACM TOMS Remark 2022 Sample F quartics (monic random coeffs in [-10, 10], d=1) with 256-bit MPSolve oracle roots for deep 1e-5 survival CDF verification.",
+      "math_family": "toms1010_sample_f",
+      "failure_modes_targeted": [
+        "statistical_tail",
+        "vieta_cancellation",
+        "remark2022_errfa"
+      ],
+      "domain_tags": [
+        "toms1010_remark"
+      ],
+      "tags": [
+        "quartic",
+        "sample_f",
+        "real",
+        "soak",
+        "large_n_soak",
+        "statistical"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        4
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 256,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 1.2666110504340171,
+        "p95": 3.562755530023418,
+        "max": 831.9237670970462
+      },
+      "recommended_for": [
+        "soak",
+        "nightly",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 100000,
+        "lanes": 100000,
+        "steps": 1,
+        "size_bytes": 27200985,
+        "compressed_size_bytes": 16364844
+      },
+      "num_polys": 100000,
+      "num_lanes": 100000,
+      "sampling_policy": "stratified",
+      "default_sample_count": 10000,
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 256,
+        "polys_verified": 100000,
+        "roots_verified": 400000,
+        "max_vieta_rel_err": 7.54012417049605e-32,
+        "max_bwd_err_hp": 2.926592553852896e-32,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "590923d95b58a797ed53b00dde89cb9f585500eb152153ded77122d3154f996b",
+        "wire_sha256": "c618347009a279197c337c97f48f8f31138a2604b7560910c2f793c726a04f71",
+        "certified_utc": "2026-12-16T00:50:08Z",
+        "cert_hash": "713b4027b0e55c5827e854b2d3689e752a69016aba82c979f9142e1088e0ef02"
+      }
+    }
+  ]
+}

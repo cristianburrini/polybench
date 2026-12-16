@@ -34,10 +34,23 @@ from .evaluators import (
     IEvaluator,
     IntervalRealRootEvaluator,
     PerformanceEvaluator,
+    ProceduralGraphicsSanityEvaluator,
     RealRootEvaluator,
     TimingStats,
     WarmStartEvaluator,
 )
+from . import catalog_docs
+from . import certify
+from . import generators
+from .catalog_docs import check_catalog_doc, generate_catalog_html, generate_catalog_markdown
+from .certify import (
+    CertificationResult,
+    certify_shard,
+    compute_certification_hash,
+    verify_entry_certification,
+    verify_manifest_certifications,
+)
+from .generators import PROCEDURAL_RECIPES, ProceduralSpec, generate_procedural_dataset
 from .format import (
     DatasetKind,
     HeaderFlags,
@@ -75,7 +88,7 @@ from .adapters_generic import (
 from .manifest import DatasetStore, ManifestEntry, build_manifest_from_dir
 from .runner import BenchmarkReport, GatePolicy, Runner, SolverReport, SplitMix64
 
-__version__ = "1.8.1"
+__version__ = "1.9.0"
 
 __all__ = [
     "__version__",
@@ -118,6 +131,21 @@ __all__ = [
     "DiagnosticsCalibrationEvaluator",
     "WarmStartEvaluator",
     "PerformanceEvaluator",
+    "ProceduralGraphicsSanityEvaluator",
+    "catalog_docs",
+    "certify",
+    "generators",
+    "generate_catalog_markdown",
+    "generate_catalog_html",
+    "check_catalog_doc",
+    "CertificationResult",
+    "certify_shard",
+    "compute_certification_hash",
+    "verify_entry_certification",
+    "verify_manifest_certifications",
+    "PROCEDURAL_RECIPES",
+    "ProceduralSpec",
+    "generate_procedural_dataset",
     "CaseResult",
     "DatasetMetrics",
     "FailureRecord",

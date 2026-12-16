@@ -38,6 +38,7 @@ struct TimingStats {
     double ns_per_poly_min = 0.0;
     double mpolys_per_sec = 0.0;
     double timed_window_ms = 0.0;
+    std::uint64_t working_set_bytes = 0;
     int inner_iters = 1;
     int repeats = 0;
 };
@@ -289,8 +290,9 @@ class ForwardAccuracyEvaluator : public IEvaluator {
 public:
     explicit ForwardAccuracyEvaluator(double fail_thresh = 1e-4) : fail_thresh_(fail_thresh) {}
     std::string name() const override { return "ForwardAccuracyEvaluator"; }
-    bool supports(const LoadedDataset&, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
-        return resp.eval_mode != EvalMode::REAL_INTERVAL &&
+    bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
+        return !ds.oracle_roots_dd.empty() &&
+               resp.eval_mode != EvalMode::REAL_INTERVAL &&
                resp.eval_mode != EvalMode::FIRST_ROOT &&
                !resp.has_interval_roots &&
                !resp.has_first_root;
@@ -461,7 +463,8 @@ class RealRootEvaluator : public IEvaluator {
 public:
     std::string name() const override { return "RealRootEvaluator"; }
     bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
-        return !ds.header.is_complex_coeffs &&
+        return !ds.oracle_roots_dd.empty() &&
+               !ds.header.is_complex_coeffs &&
                resp.has_nreal &&
                !resp.has_interval_roots &&
                !resp.has_first_root &&
@@ -551,7 +554,8 @@ class IntervalRealRootEvaluator : public IEvaluator {
 public:
     std::string name() const override { return "IntervalRealRootEvaluator"; }
     bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
-        return !ds.header.is_complex_coeffs && resp.has_nreal &&
+        return !ds.oracle_roots_dd.empty() &&
+               !ds.header.is_complex_coeffs && resp.has_nreal &&
                (resp.has_interval_roots || resp.eval_mode == EvalMode::REAL_INTERVAL);
     }
 
@@ -688,7 +692,7 @@ class FirstRootEvaluator : public IEvaluator {
 public:
     std::string name() const override { return "FirstRootEvaluator"; }
     bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
-        return !ds.header.is_complex_coeffs && resp.has_first_root;
+        return !ds.oracle_roots_dd.empty() && !ds.header.is_complex_coeffs && resp.has_first_root;
     }
 
     void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
@@ -818,9 +822,9 @@ public:
 class CertificationSoundnessEvaluator : public IEvaluator {
 public:
     std::string name() const override { return "CertificationSoundnessEvaluator"; }
-    bool supports(const LoadedDataset&, const SolverMetadata&, const MultiLaneResponse& resp, bool coeff_downcast) const override {
-        // Disabled automatically under coeff downcast to prevent false Rouché alarms on P_P != P_X
-        return resp.has_certification && !coeff_downcast;
+    bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool coeff_downcast) const override {
+        // Disabled automatically under coeff downcast or oracle-free procedural shards
+        return !ds.oracle_roots_dd.empty() && resp.has_certification && !coeff_downcast;
     }
 
     void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
@@ -953,8 +957,8 @@ public:
 class DiagnosticsCalibrationEvaluator : public IEvaluator {
 public:
     std::string name() const override { return "DiagnosticsCalibrationEvaluator"; }
-    bool supports(const LoadedDataset&, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
-        return resp.has_diagnostics;
+    bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
+        return !ds.oracle_roots_dd.empty() && resp.has_diagnostics;
     }
 
     void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
@@ -1062,7 +1066,7 @@ public:
         return true;
     }
 
-    void evaluate_dataset(const LoadedDataset&, const MultiLaneResponse&,
+    void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse&,
                           const TimingStats& timing, DatasetMetrics& out, FailureCollector&) const override {
         out.timing = timing;
         out.scalars["ns_per_poly_median"] = timing.ns_per_poly_median;
@@ -1074,6 +1078,12 @@ public:
         out.scalars["mpolys_per_sec"] = timing.mpolys_per_sec;
         out.scalars["timed_window_ms"] = timing.timed_window_ms;
         out.scalars["inner_iters"] = static_cast<double>(timing.inner_iters);
+        out.scalars["working_set_bytes"] = static_cast<double>(timing.working_set_bytes);
+        const double total_iters = static_cast<double>(std::max(1, timing.repeats)) *
+                                   static_cast<double>(std::max(1, timing.inner_iters));
+        out.scalars["soak_iterations"] = total_iters;
+        out.scalars["soak_total_polys"] = total_iters * static_cast<double>(ds.num_polys());
+        out.scalars["soak_elapsed_ms"] = timing.timed_window_ms;
     }
 
     void aggregate(const std::vector<DatasetMetrics>& per_dataset, AggregateMetrics& out) const override {
@@ -1084,6 +1094,96 @@ public:
         }
         std::sort(ns.begin(), ns.end());
         out.scalars["ns_per_poly_median"] = detail::quantile_sorted(ns, 0.50);
+    }
+};
+
+// ---------------- 8. ProceduralGraphicsSanityEvaluator (oracle-free FIRST_ROOT / REAL_INTERVAL) ----------------
+
+class ProceduralGraphicsSanityEvaluator : public IEvaluator {
+public:
+    std::string name() const override { return "ProceduralGraphicsSanityEvaluator"; }
+    bool supports(const LoadedDataset& ds, const SolverMetadata&, const MultiLaneResponse& resp, bool) const override {
+        return ds.oracle_roots_dd.empty() && !ds.header.is_complex_coeffs &&
+               (resp.has_first_root || resp.has_interval_roots ||
+                resp.eval_mode == EvalMode::FIRST_ROOT || resp.eval_mode == EvalMode::REAL_INTERVAL);
+    }
+
+    void evaluate_dataset(const LoadedDataset& ds, const MultiLaneResponse& resp,
+                          const TimingStats&, DatasetMetrics& out, FailureCollector& failures) const override {
+        const std::size_t N = ds.num_polys();
+        const double tmin = resp.interval_min;
+        const double tmax = resp.interval_max;
+        const double tol_bnd = 1e-6 * std::max(1.0, std::max(std::fabs(tmin), std::fabs(tmax)));
+        std::size_t non_finite = 0, out_of_bounds = 0, hits = 0;
+        std::vector<double> bwd_errs;
+        bwd_errs.reserve(N);
+
+        for (std::size_t i = 0; i < N; ++i) {
+            const std::size_t D = ds.records[i].degree;
+            const std::size_t c0 = ds.poly_coeff_index[i];
+            if (resp.has_first_root) {
+                if (resp.hit_mask[i]) {
+                    ++hits;
+                    double t = resp.first_root[i];
+                    if (!std::isfinite(t)) {
+                        ++non_finite;
+                        failures.add(ds, i, name(), "Non-finite procedural first_root");
+                    } else if (t < tmin - tol_bnd || t > tmax + tol_bnd) {
+                        ++out_of_bounds;
+                        failures.add(ds, i, name(), "Out-of-bounds procedural first_root=" + std::to_string(t));
+                    } else {
+                        bwd_errs.push_back(detail::normwise_bwd_err(
+                            ds.coeffs_real_f64.data() + c0, D, std::complex<double>(t, 0.0)));
+                    }
+                }
+            } else if (resp.has_nreal) {
+                int nr = resp.nreal[i];
+                if (nr < 0 || static_cast<std::size_t>(nr) > D) {
+                    ++non_finite;
+                    failures.add(ds, i, name(), "Invalid nreal=" + std::to_string(nr));
+                    continue;
+                }
+                if (nr > 0) ++hits;
+                const auto* z = resp.poly_roots(i);
+                for (int r = 0; r < nr; ++r) {
+                    double x = z[r].real();
+                    if (!std::isfinite(x)) {
+                        ++non_finite;
+                        failures.add(ds, i, name(), "Non-finite procedural interval root");
+                    } else if (x < tmin - tol_bnd || x > tmax + tol_bnd) {
+                        ++out_of_bounds;
+                        failures.add(ds, i, name(), "Out-of-bounds procedural interval root=" + std::to_string(x));
+                    } else {
+                        bwd_errs.push_back(detail::normwise_bwd_err(
+                            ds.coeffs_real_f64.data() + c0, D, std::complex<double>(x, 0.0)));
+                    }
+                }
+            }
+        }
+        std::sort(bwd_errs.begin(), bwd_errs.end());
+        out.scalars["non_finite_count"] = static_cast<double>(non_finite);
+        out.scalars["out_of_bounds_count"] = static_cast<double>(out_of_bounds);
+        out.scalars["procedural_hit_rate"] = N > 0 ? static_cast<double>(hits) / static_cast<double>(N) : 0.0;
+        out.scalars["bwd_median"] = detail::quantile_sorted(bwd_errs, 0.50);
+        out.scalars["bwd_p99"] = detail::quantile_sorted(bwd_errs, 0.99);
+        out.scalars["bwd_p999"] = detail::quantile_sorted(bwd_errs, 0.999);
+        out.scalars["bwd_max"] = bwd_errs.empty() ? 0.0 : bwd_errs.back();
+    }
+
+    void aggregate(const std::vector<DatasetMetrics>& per_dataset, AggregateMetrics& out) const override {
+        double nf = 0.0, oob = 0.0, bm = 0.0;
+        for (const auto& d : per_dataset) {
+            if (d.skipped) continue;
+            auto i1 = d.scalars.find("non_finite_count");
+            if (i1 != d.scalars.end()) nf += i1->second;
+            auto i2 = d.scalars.find("out_of_bounds_count");
+            if (i2 != d.scalars.end()) oob += i2->second;
+            auto i3 = d.scalars.find("bwd_max");
+            if (i3 != d.scalars.end() && i3->second > bm) bm = i3->second;
+        }
+        out.scalars["non_finite_count"] = nf;
+        out.scalars["out_of_bounds_count"] = oob;
+        out.scalars["bwd_max"] = bm;
     }
 };
 

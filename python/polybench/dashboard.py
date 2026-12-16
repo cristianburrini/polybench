@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 
-# Canonical 14 Scenario Classes (ordered for readability in tables & charts)
+# Canonical 15 Standard + 16th Large-N Soak Scenario Classes
 SCENARIO_CLASSES: List[Tuple[str, str]] = [
     ("toms_table1", "1. ACM TOMS Table 1–26 (Strict Table 2)"),
     ("quartic_samples", "2. Quartic Samples A–F (Real)"),
@@ -38,6 +38,11 @@ SCENARIO_CLASSES: List[Tuple[str, str]] = [
     ("industry_classics", "13. Industry Classic Suites (Jenkins–Traub & MPSolve)"),
     ("tier3_mp", "14. Tier-3 Multiprecision (Aurentz 1–20, deg 5..252)"),
     ("graphics_raytracing", "15. Graphics & Ray-Tracing [0, 1] (Torus, Grazing, Bézier, CCD)"),
+    ("large_n_soak", "16. Large-N Memory, GPU & Statistical Tail Soak"),
+]
+
+STANDARD_SCENARIO_CLASSES: List[Tuple[str, str]] = [
+    (k, v) for k, v in SCENARIO_CLASSES if k != "large_n_soak"
 ]
 
 SCENARIO_LABELS: Dict[str, str] = dict(SCENARIO_CLASSES)
@@ -73,6 +78,8 @@ def classify_dataset(dataset_id: str, tags: Sequence[str] = ()) -> str:
     """Map a dataset_id (and optional tags) to a canonical Scenario Class key."""
     did = dataset_id.lower()
     tset = {t.lower() for t in tags}
+    if did.startswith("soak_") or did.startswith("proc_") or "large_n_soak" in tset:
+        return "large_n_soak"
     if "toms_table1" in did or "table1" in did:
         return "toms_table1"
     if did.startswith("gfx_") or "graphics" in tset or "ray_tracing" in tset:

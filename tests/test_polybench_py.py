@@ -1126,6 +1126,190 @@ def test_explorer_catalog_latency_distinction_and_issue_bridge(tmp_path: Path):
     assert len(decoded.issues) == 1 and decoded.issues[0].category == "ACCURACY"
 
 
+def test_gzip_cpp_interop_and_manifest_compression(tmp_path: Path):
+    """Verify Python .pbench.gz generation, manifest compression fields, fetch --decompress, and C++ gzip reader."""
+    import gzip
+    import os
+
+    sdir = tmp_path / "shards"
+    sdir.mkdir()
+    p_small = sdir / "small_q.pbench"
+    p_big = sdir / "big_q.pbench"
+    _make_quad_shard(p_small, "small_q", lanes=4, steps=1, exact_bits=53)
+    _make_quad_shard(p_big, "big_q", lanes=120, steps=1, exact_bits=53)
+
+    # Compress shards >= 10 KB via build_manifest_from_dir
+    man = pb.build_manifest_from_dir(
+        sdir, name="test-comp", base_url="", compress="gzip", compress_above_kb=10
+    )
+    by_id = {d["id"]: d for d in man["datasets"]}
+    assert by_id["small_q"]["compression"] == "none"
+    assert by_id["small_q"]["file"] == "small_q.pbench"
+    assert by_id["big_q"]["compression"] == "gzip"
+    assert by_id["big_q"]["file"] == "big_q.pbench.gz"
+    assert by_id["big_q"]["compressed_size_bytes"] > 0
+    assert by_id["big_q"]["uncompressed_sha256"]
+
+    # Verify fetch --decompress into cache validates uncompressed_sha256
+    mpath = sdir / "manifest.json"
+    mpath.write_text(json.dumps(man, indent=2), encoding="utf-8")
+    cache = tmp_path / "cache"
+    store = pb.DatasetStore.from_manifests([mpath], cache_dir=cache)
+    big_entry = store.query(ids=["big_q"])[0]
+    decomp_path = store.resolve_and_fetch(big_entry, decompress=True)
+    assert decomp_path.name == "big_q.pbench"
+    assert pb.read_pbench_file(decomp_path).num_polys == 120
+
+    # If C++ test binary is built for the current OS, verify C++ PbenchReader::load_file transparently inflates .pbench.gz!
+    repo_root = Path(__file__).resolve().parent.parent
+    cands = (
+        (repo_root / "build" / "test_polybench_cpp.exe", repo_root / "build" / "Release" / "test_polybench_cpp.exe")
+        if os.name == "nt"
+        else (repo_root / "build" / "test_polybench_cpp",)
+    )
+    cpp_bin = next((c for c in cands if c.is_file()), None)
+    if cpp_bin is not None:
+        gz_path = sdir / "big_q.pbench.gz"
+        py_ds = pb.read_pbench_file(gz_path)
+        res = subprocess.run([str(cpp_bin), "--verify-file", str(gz_path)], capture_output=True, text=True, check=True)
+        assert "id=big_q" in res.stdout
+        assert "polys=120 lanes=120" in res.stdout
+        assert f"hash0={py_ds.records[0].coeff_hash:016x}" in res.stdout
+
+
+def test_certify_shard_proof_and_tamper_detection(tmp_path: Path):
+    """Verify arbitrary-precision Vieta/residual certification and tamper detection (duplicated root & cert_hash)."""
+    pytest.importorskip("mpmath")
+    from polybench.cli import main as cli_main
+
+    sdir = tmp_path / "cert_shards"
+    sdir.mkdir()
+    good = sdir / "good_q.pbench"
+    _make_quad_shard(good, "good_q", lanes=8, steps=1, exact_bits=53)
+
+    res_ok = pb.certify_shard(good, verify_bits=256)
+    assert res_ok.passed
+    assert res_ok.polys_verified == 8
+    assert res_ok.roots_verified == 16
+    assert res_ok.max_vieta_rel_err < 1e-28
+    assert res_ok.max_bwd_err_hp < 1e-28
+    assert res_ok.nreal_mismatches == 0
+    assert len(res_ok.cert_hash) == 64
+
+    # Construct a tampered shard with a duplicated root (residual P(z)=0 STILL holds, but Vieta MUST catch it!)
+    bad = sdir / "dup_root.pbench"
+    c = [np.array([6.0, -5.0, 1.0], dtype=np.float64)]  # (x-2)(x-3)
+    dup_r = [np.array([[2.0, 0.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]])]  # duplicated root 2, missing 3!
+    pb.write_pbench_file(bad, dataset_id="dup_root", meta={}, coeffs_list=c, roots_dd_list=dup_r, exact_nreal=[2])
+    res_bad = pb.certify_shard(bad, verify_bits=256)
+    assert not res_bad.passed
+    assert any("Vieta" in f for f in res_bad.failures)
+
+    # Build certified manifest via CLI and verify O(1) --verify-manifest
+    man_path = tmp_path / "cert_manifest.json"
+    bad.unlink()
+    rc = cli_main([
+        "index", "build", "--dir", str(sdir), "--name", "cert-test",
+        "--compress", "gzip", "--compress-above-kb", "0", "--certify", "--output", str(man_path),
+    ])
+    assert rc == 0
+    assert cli_main(["certify", "--verify-manifest", str(man_path)]) == 0
+
+    # Tamper with cert_hash -> --verify-manifest MUST fail
+    data = json.loads(man_path.read_text(encoding="utf-8"))
+    data["datasets"][0]["certification"]["max_vieta_rel_err"] = 1e-9  # alters canonical payload without updating hash
+    man_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    assert cli_main(["certify", "--verify-manifest", str(man_path)]) == 1
+
+
+def test_catalog_docs_generator_and_drift_check_and_filtered_fetch(tmp_path: Path):
+    """Verify polybench catalog docs Markdown/HTML generation, --check drift gate, and --exclude-tag fetch."""
+    from polybench.cli import main as cli_main
+
+    sdir = tmp_path / "docs_shards"
+    sdir.mkdir()
+    p1 = sdir / "pr_quad.pbench"
+    p2 = sdir / "soak_quad.pbench"
+    pb.write_pbench_file(
+        p1, dataset_id="pr_quad",
+        meta={"summary": "PR gate quad", "tags": ["quartic", "real"], "recommended_for": ["pr_gate"]},
+        coeffs_list=[np.array([6.0, -5.0, 1.0])],
+        roots_dd_list=[np.array([[2.0, 0.0, 0.0, 0.0], [3.0, 0.0, 0.0, 0.0]])],
+        exact_nreal=[2],
+    )
+    pb.write_pbench_file(
+        p2, dataset_id="soak_quad",
+        meta={"summary": "Soak quad", "tags": ["quartic", "real", "soak"], "recommended_for": ["soak"]},
+        coeffs_list=[np.array([6.0, -5.0, 1.0])],
+        roots_dd_list=[np.array([[2.0, 0.0, 0.0, 0.0], [3.0, 0.0, 0.0, 0.0]])],
+        exact_nreal=[2],
+    )
+    man_path = sdir / "manifest.json"
+    assert cli_main(["index", "build", "--dir", str(sdir), "--name", "docs-test", "--output", str(man_path)]) == 0
+
+    # Filtered fetch: pr_gate excluding soak must match only pr_quad
+    store = pb.DatasetStore.from_manifests([man_path])
+    pr_only = store.query(recommended_for="pr_gate", exclude_tags=["soak"])
+    assert [e.id for e in pr_only] == ["pr_quad"]
+
+    # Generate Markdown doc and verify --check passes
+    doc_md = tmp_path / "DATASETS.md"
+    assert cli_main([
+        "catalog", "docs", "--manifest", str(man_path), "--title", "Test Catalog", "--output", str(doc_md)
+    ]) == 0
+    txt = doc_md.read_text(encoding="utf-8")
+    assert "## Scenario-Class Rollup" in txt
+    assert "`pr_quad`" in txt and "`soak_quad`" in txt
+    assert cli_main([
+        "catalog", "docs", "--manifest", str(man_path), "--title", "Test Catalog", "--check", str(doc_md)
+    ]) == 0
+
+    # Mutate doc -> --check MUST exit 1 with drift
+    doc_md.write_text(txt + "\nstale line\n", encoding="utf-8")
+    assert cli_main([
+        "catalog", "docs", "--manifest", str(man_path), "--title", "Test Catalog", "--check", str(doc_md)
+    ]) == 1
+
+    # HTML generation
+    doc_html = tmp_path / "catalog.html"
+    assert cli_main([
+        "catalog", "docs", "--manifest", str(man_path), "--format", "html", "--output", str(doc_html)
+    ]) == 0
+    assert "<table>" in doc_html.read_text(encoding="utf-8")
+
+
+def test_streaming_runner_and_procedural_soak_py(tmp_path: Path):
+    """Verify Python Runner.compare_streaming, procedural soak recipes, and Class 16 classification."""
+    sdir = tmp_path / "stream_shards"
+    sdir.mkdir()
+    _make_quad_shard(sdir / "q1.pbench", "q1", lanes=6, steps=1, exact_bits=53)
+    _make_quad_shard(sdir / "q2.pbench", "q2", lanes=6, steps=1, exact_bits=53)
+    man = pb.build_manifest_from_dir(sdir, name="stream-test")
+    mpath = sdir / "manifest.json"
+    mpath.write_text(json.dumps(man, indent=2), encoding="utf-8")
+
+    store = pb.DatasetStore.from_manifests([mpath])
+    adapter = pb.CallableAdapter("py-np-roots", lambda c: np.roots(c[::-1]))
+    runner = pb.Runner()
+    br = runner.compare_streaming(store, store.query(), [adapter], gate=pb.GatePolicy(max_bwd_err=1e-11))
+    assert br.all_passed
+    assert len(br.solvers[0].datasets) == 2
+    assert br.solvers[0].datasets[0].scalars["working_set_bytes"] > 0
+
+    # Procedural soak recipes + Class 16 classification
+    assert pb.dashboard.classify_dataset("soak_quartic_near_biquad_200k", ["soak"]) == "large_n_soak"
+    assert pb.dashboard.classify_dataset("proc_near_biquad_fam123_real_d4", ["procedural"]) == "large_n_soak"
+    spec = pb.ProceduralSpec(recipe="poly_gaussian_dense", count=16, degree=3, seed=0x1234)
+    br_soak = runner.run_procedural_soak([adapter], spec, chunk_lanes=6, gate=pb.GatePolicy(max_bwd_err=1e-10))
+    assert br_soak.all_passed
+    assert len(br_soak.solvers[0].datasets) == 3  # 6 + 6 + 4
+    # BackwardStabilityEvaluator MUST run on oracle-free procedural datasets!
+    assert "bwd_max" in br_soak.solvers[0].datasets[0].scalars
+    assert br_soak.solvers[0].datasets[0].scalars["bwd_max"] < 1e-10
+    assert "vieta_max" in br_soak.solvers[0].datasets[0].scalars
+
+
+
 
 
 

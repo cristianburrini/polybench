@@ -151,15 +151,23 @@ public:
         (void)deg;
         assert(deg == 2);
         double b = c[1] / c[2], cc = c[0] / c[2];
-        double disc = std::sqrt(std::max(0.0, b * b - 4.0 * cc));
-        double r1 = 0.5 * (-b + disc);
-        double r2 = 0.5 * (-b - disc);
-        if (inject_bad_root_on_first && std::fabs(r1 - 1.0) < 1e-9) {
-            r1 += 1e-2; // Deliberate failure for repro export test
+        double disc_val = b * b - 4.0 * cc;
+        if (disc_val >= 0.0) {
+            double disc = std::sqrt(disc_val);
+            double r1 = 0.5 * (-b + disc);
+            double r2 = 0.5 * (-b - disc);
+            if (inject_bad_root_on_first && std::fabs(r1 - 1.0) < 1e-9) {
+                r1 += 1e-2; // Deliberate failure for repro export test
+            }
+            out.roots[0] = {r1, 0.0};
+            out.roots[1] = {r2, 0.0};
+            *out.nreal = 2;
+        } else {
+            double im = 0.5 * std::sqrt(-disc_val);
+            out.roots[0] = {-0.5 * b, im};
+            out.roots[1] = {-0.5 * b, -im};
+            *out.nreal = 0;
         }
-        out.roots[0] = {r1, 0.0};
-        out.roots[1] = {r2, 0.0};
-        *out.nreal = 2;
         out.wrote_nreal = true;
 
         // Provide certification disks (either valid or deliberately false)
@@ -525,6 +533,122 @@ static void test_interval_and_first_root_evaluators() {
     CHECK(rep_fr.datasets[0].scalars.at("first_root_fwd_max") < 1e-14);
 }
 
+static void test_gzip_decompressor_and_corruption() {
+    // Valid stored-block gzip of "PBENCH_GZIP_TEST!" (17 bytes, CRC32 computed dynamically)
+    const std::string payload = "PBENCH_GZIP_TEST!";
+    std::vector<std::uint8_t> gz = {
+        0x1Fu, 0x8Bu, 0x08u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x00u, 0x03u, // gzip header
+        0x01u,                                                                 // BFINAL=1, BTYPE=00 (stored)
+        static_cast<std::uint8_t>(payload.size()), 0x00u,                      // LEN
+        static_cast<std::uint8_t>(~payload.size()), 0xFFu                      // NLEN
+    };
+    for (char ch : payload) gz.push_back(static_cast<std::uint8_t>(ch));
+    std::uint32_t crc = crc32_ieee(reinterpret_cast<const std::uint8_t*>(payload.data()), payload.size());
+    std::uint8_t tr[8];
+    put_u32_le(tr, crc);
+    put_u32_le(tr + 4, static_cast<std::uint32_t>(payload.size()));
+    gz.insert(gz.end(), tr, tr + 8);
+
+    CHECK(is_gzip_bytes(gz.data(), gz.size()));
+    auto out = gzip_decompress(gz.data(), gz.size());
+    CHECK(std::string(out.begin(), out.end()) == payload);
+
+    // Corrupt CRC byte -> must throw
+    gz.back() ^= 0x01u;
+    bool threw = false;
+    try { (void)gzip_decompress(gz.data(), gz.size()); } catch (const std::runtime_error&) { threw = true; }
+    CHECK(threw);
+}
+
+static void test_streaming_and_procedural_soak_and_exclude_tags() {
+    auto tmp_dir = std::filesystem::temp_directory_path() / "polybench_cpp_v19_test";
+    std::filesystem::create_directories(tmp_dir);
+
+    auto ds1 = make_synthetic_dataset("quad_pr", DatasetKind::INDEPENDENT, 6, 1, 53, true);
+    auto ds2 = make_synthetic_dataset("quad_soak", DatasetKind::INDEPENDENT, 6, 1, 53, true);
+    std::string p1 = (tmp_dir / "quad_pr.pbench").string();
+    std::string p2 = (tmp_dir / "quad_soak.pbench").string();
+    PbenchWriter::write_file(p1, ds1);
+    PbenchWriter::write_file(p2, ds2);
+
+    std::string mpath = (tmp_dir / "manifest.json").string();
+    {
+        std::ofstream ofs(mpath);
+        ofs << "{\n"
+            << "  \"manifest_version\": 1,\n"
+            << "  \"name\": \"test-v19\",\n"
+            << "  \"datasets\": [\n"
+            << "    {\"id\":\"quad_pr\",\"file\":\"quad_pr.pbench\",\"url\":\"\",\"sha256\":\"" << Sha256::hash_file(p1)
+            << "\",\"summary\":\"pr\",\"math_family\":\"quad\",\"failure_modes_targeted\":[],\"domain_tags\":[],"
+            << "\"tags\":[\"quad\",\"real\"],\"recommended_for\":[\"pr_gate\"],\"kind\":\"independent\","
+            << "\"degree_range\":[2,2],\"coeff_domain\":\"real\",\"coeff_exact_bits\":53,\"oracle_bits\":256,"
+            << "\"sampling_policy\":\"always_full\",\"default_sample_count\":0},\n"
+            << "    {\"id\":\"quad_soak\",\"file\":\"quad_soak.pbench\",\"url\":\"\",\"sha256\":\"" << Sha256::hash_file(p2)
+            << "\",\"summary\":\"soak\",\"math_family\":\"quad\",\"failure_modes_targeted\":[],\"domain_tags\":[],"
+            << "\"tags\":[\"quad\",\"real\",\"soak\"],\"recommended_for\":[\"soak\"],\"kind\":\"independent\","
+            << "\"degree_range\":[2,2],\"coeff_domain\":\"real\",\"coeff_exact_bits\":53,\"oracle_bits\":256,"
+            << "\"sampling_policy\":\"always_full\",\"default_sample_count\":0}\n"
+            << "  ]\n}\n";
+    }
+
+    DatasetStore store(tmp_dir.string());
+    store.add_manifest_file(mpath);
+
+    // Filter with exclude_tags & recommended_for
+    CatalogQuery q;
+    q.recommended_for = "pr_gate";
+    q.exclude_tags = {"soak"};
+    auto matched = store.query(q);
+    CHECK(matched.size() == 1 && matched[0].id == "quad_pr");
+
+    // Streaming comparison parity vs in-memory compare
+    Runner runner;
+    ExactQuadraticScalarAdapter solver;
+    RunConfig cfg;
+    cfg.default_gate.max_bwd_err = 1e-12;
+    cfg.default_gate.max_fwd_err = 1e-12;
+    auto br_stream = runner.compare_streaming(store, store.query({}), {&solver}, cfg);
+    CHECK(br_stream.all_passed());
+    CHECK(br_stream.solvers[0].datasets.size() == 2);
+    CHECK(br_stream.solvers[0].datasets[0].scalars.at("working_set_bytes") > 0.0);
+    CHECK(br_stream.solvers[0].datasets[0].scalars.at("soak_total_polys") >= 6.0);
+
+    // Procedural soak generators across recipes (deterministic SplitMix64)
+    auto recipes = list_procedural_recipes();
+    CHECK(recipes.size() >= 10);
+    for (const auto& r : recipes) {
+        ProceduralSpec sp;
+        sp.recipe = r;
+        sp.count = 8;
+        sp.degree = 2;
+        sp.steps = 3;
+        sp.seed = 0x20261216ULL;
+        auto g1 = generate_procedural_dataset(sp);
+        auto g2 = generate_procedural_dataset(sp);
+        CHECK(g1.num_polys() == g2.num_polys());
+        CHECK(g1.records[0].coeff_hash == g2.records[0].coeff_hash);
+        CHECK(g1.header.oracle_bits == 0);
+    }
+
+    // Run chunked procedural soak with ExactQuadraticScalarAdapter on degree-2 poly_gaussian_dense
+    ProceduralSpec qsp;
+    qsp.recipe = "poly_gaussian_dense";
+    qsp.count = 20;
+    qsp.degree = 2;
+    qsp.seed = 0x9999ULL;
+    RunConfig scfg;
+    scfg.default_gate.max_bwd_err = 1e-11;
+    auto br_proc = runner.run_procedural_soak({&solver}, qsp, 8, scfg);
+    CHECK(br_proc.all_passed());
+    CHECK(br_proc.solvers[0].datasets.size() == 3); // 8 + 8 + 4 chunks
+    // BackwardStabilityEvaluator MUST run on oracle-free procedural datasets!
+    CHECK(br_proc.solvers[0].datasets[0].scalars.count("bwd_max") == 1);
+    CHECK(br_proc.solvers[0].datasets[0].scalars.at("bwd_max") < 1e-11);
+    CHECK(br_proc.solvers[0].datasets[0].scalars.count("vieta_max") == 1);
+
+    std::filesystem::remove_all(tmp_dir);
+}
+
 int main(int argc, char** argv) {
     // Optional cross-language interop CLI mode: test_polybench_cpp --verify-file <path>
     if (argc == 3 && std::string(argv[1]) == "--verify-file") {
@@ -543,6 +667,8 @@ int main(int argc, char** argv) {
     test_batched_warm_and_repro_export();
     test_hexfloat_mp_parser();
     test_interval_and_first_root_evaluators();
+    test_gzip_decompressor_and_corruption();
+    test_streaming_and_procedural_soak_and_exclude_tags();
 
     std::cout << "polybench C++17 tests: " << g_pass << " passed, " << g_fail << " failed.\n";
     return g_fail == 0 ? 0 : 1;

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 import os
 import urllib.request
@@ -21,6 +23,9 @@ class ManifestEntry:
     file: str
     url: str = ""
     sha256: str = ""
+    compression: str = "none"
+    compressed_size_bytes: int = 0
+    uncompressed_sha256: str = ""
     summary: str = ""
     math_family: str = ""
     failure_modes_targeted: List[str] = field(default_factory=list)
@@ -40,15 +45,23 @@ class ManifestEntry:
     sampling_policy: str = "always_full"
     default_sample_count: int = 0
     default_gates: Dict[str, float] = field(default_factory=dict)
+    certification: Optional[Dict[str, Any]] = None
     manifest_base_dir: Optional[Path] = None
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any], base_dir: Optional[Path] = None) -> "ManifestEntry":
+        fname = str(d["file"])
+        default_comp = "gzip" if fname.endswith(".gz") else "none"
+        ch = dict(d.get("cost_hint", {}))
+        comp_sz = int(d.get("compressed_size_bytes", ch.get("compressed_size_bytes", 0)))
         return cls(
             id=str(d["id"]),
-            file=str(d["file"]),
+            file=fname,
             url=str(d.get("url", "")),
             sha256=str(d.get("sha256", "")),
+            compression=str(d.get("compression", default_comp)),
+            compressed_size_bytes=comp_sz,
+            uncompressed_sha256=str(d.get("uncompressed_sha256", "")),
             summary=str(d.get("summary", "")),
             math_family=str(d.get("math_family", "")),
             failure_modes_targeted=list(d.get("failure_modes_targeted", [])),
@@ -62,21 +75,29 @@ class ManifestEntry:
             oracle_bits=int(d.get("oracle_bits", 256)),
             multiplicity_max=int(d.get("multiplicity_max", 1)),
             condition_number_summary=dict(d.get("condition_number_summary", {})),
-            cost_hint=dict(d.get("cost_hint", {})),
-            num_polys=int(d.get("num_polys", d.get("cost_hint", {}).get("count", 0))),
-            num_lanes=int(d.get("num_lanes", d.get("cost_hint", {}).get("lanes", 0))),
+            cost_hint=ch,
+            num_polys=int(d.get("num_polys", ch.get("count", 0))),
+            num_lanes=int(d.get("num_lanes", ch.get("lanes", 0))),
             sampling_policy=str(d.get("sampling_policy", "always_full")),
             default_sample_count=int(d.get("default_sample_count", 0)),
             default_gates=dict(d.get("default_gates", {})),
+            certification=dict(d["certification"]) if isinstance(d.get("certification"), dict) else None,
             manifest_base_dir=base_dir,
         )
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        out: Dict[str, Any] = {
             "id": self.id,
             "file": self.file,
             "url": self.url,
             "sha256": self.sha256,
+            "compression": self.compression,
+        }
+        if self.compressed_size_bytes > 0:
+            out["compressed_size_bytes"] = self.compressed_size_bytes
+        if self.uncompressed_sha256:
+            out["uncompressed_sha256"] = self.uncompressed_sha256
+        out.update({
             "summary": self.summary,
             "math_family": self.math_family,
             "failure_modes_targeted": self.failure_modes_targeted,
@@ -96,7 +117,10 @@ class ManifestEntry:
             "sampling_policy": self.sampling_policy,
             "default_sample_count": self.default_sample_count,
             "default_gates": self.default_gates,
-        }
+        })
+        if self.certification is not None:
+            out["certification"] = self.certification
+        return out
 
 
 class DatasetStore:
@@ -134,6 +158,7 @@ class DatasetStore:
         *,
         ids: Optional[Sequence[str]] = None,
         tags: Optional[Sequence[str]] = None,
+        exclude_tags: Optional[Sequence[str]] = None,
         family: Optional[str] = None,
         failure_mode: Optional[str] = None,
         domain: Optional[str] = None,
@@ -144,10 +169,13 @@ class DatasetStore:
         out: List[ManifestEntry] = []
         id_set = set(ids) if ids else None
         tag_set = set(tags) if tags else None
+        excl_set = set(exclude_tags) if exclude_tags else None
         for e in self.entries:
             if id_set is not None and e.id not in id_set:
                 continue
             if tag_set is not None and not (tag_set & set(e.tags)):
+                continue
+            if excl_set is not None and (excl_set & set(e.tags)):
                 continue
             if family and e.math_family != family:
                 continue
@@ -164,20 +192,49 @@ class DatasetStore:
             out.append(e)
         return out
 
-    def resolve_and_fetch(self, entry: ManifestEntry) -> Path:
+    def resolve_and_fetch(self, entry: ManifestEntry, *, decompress: bool = False) -> Path:
+        raw_name = entry.file[:-3] if entry.file.endswith(".gz") else entry.file
+
+        def _maybe_decompress(src: Path) -> Path:
+            if not decompress or not src.name.endswith(".gz"):
+                return src
+            dst = self.cache_dir / raw_name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if dst.exists() and entry.uncompressed_sha256:
+                if sha256_file(dst) == entry.uncompressed_sha256:
+                    return dst
+            raw_bytes = gzip.decompress(src.read_bytes())
+            if entry.uncompressed_sha256 and not entry.uncompressed_sha256.startswith("<"):
+                actual = hashlib.sha256(raw_bytes).hexdigest()
+                if actual != entry.uncompressed_sha256:
+                    raise ValueError(
+                        f"Uncompressed SHA-256 mismatch for {entry.id}: "
+                        f"expected {entry.uncompressed_sha256}, got {actual}"
+                    )
+            tmp = dst.with_suffix(dst.suffix + ".tmp")
+            tmp.write_bytes(raw_bytes)
+            tmp.replace(dst)
+            return dst
+
+        # 0. If decompress=True and verified raw file already exists in cache, reuse it
+        if decompress and entry.file.endswith(".gz") and entry.uncompressed_sha256:
+            cached_raw = self.cache_dir / raw_name
+            if cached_raw.exists() and sha256_file(cached_raw) == entry.uncompressed_sha256:
+                return cached_raw
+
         # 1. Check alongside manifest
         if entry.manifest_base_dir is not None:
             cand = entry.manifest_base_dir / entry.file
             if cand.exists():
                 self._verify_sha256(cand, entry)
-                return cand
+                return _maybe_decompress(cand)
         # 2. Check cache (if stale/corrupt and a download URL is available, refresh it)
         cached = self.cache_dir / entry.file
         has_url = bool(entry.url and entry.url.startswith(("http://", "https://")))
         if cached.exists():
             try:
                 self._verify_sha256(cached, entry)
-                return cached
+                return _maybe_decompress(cached)
             except ValueError:
                 if not has_url:
                     raise
@@ -192,7 +249,7 @@ class DatasetStore:
                 tmp.unlink(missing_ok=True)
                 raise
             tmp.replace(cached)
-            return cached
+            return _maybe_decompress(cached)
         raise FileNotFoundError(f"Shard {entry.file} not found locally or via URL {entry.url!r}")
 
     @staticmethod
@@ -232,11 +289,45 @@ def build_manifest_from_dir(
     *,
     name: str,
     base_url: str = "",
+    compress: str = "none",
+    compress_above_kb: int = 0,
+    certify: bool = False,
+    verify_bits: int = 256,
+    workers: int = 1,
 ) -> Dict[str, Any]:
     sdir = Path(shard_dir)
-    files = sorted(list(sdir.glob("*.pbench")) + list(sdir.glob("*.pbench.gz")))
+    if compress == "gzip":
+        threshold = max(0, int(compress_above_kb)) * 1024
+        for raw_f in sorted(sdir.glob("*.pbench")):
+            if raw_f.stat().st_size >= threshold:
+                gz_f = raw_f.with_suffix(".pbench.gz")
+                if not gz_f.exists() or gz_f.stat().st_mtime < raw_f.stat().st_mtime:
+                    raw_bytes = raw_f.read_bytes()
+                    gz_f.write_bytes(gzip.compress(raw_bytes, compresslevel=6, mtime=0))
+
+    # Prefer .pbench.gz over raw .pbench when compress == "gzip" and both exist
+    by_stem: Dict[str, Path] = {}
+    for f in sorted(sdir.glob("*.pbench")):
+        by_stem[f.stem] = f
+    for f in sorted(sdir.glob("*.pbench.gz")):
+        stem = f.name[:-len(".pbench.gz")]
+        if compress == "gzip" or stem not in by_stem:
+            by_stem[stem] = f
+    files = [by_stem[k] for k in sorted(by_stem.keys())]
+
+    cert_fn = None
+    if certify:
+        from .certify import certify_shard
+        cert_fn = certify_shard
+
     datasets: List[Dict[str, Any]] = []
     for f in files:
+        is_gz = f.name.endswith(".gz")
+        wire_bytes = f.read_bytes()
+        wire_sha = hashlib.sha256(wire_bytes).hexdigest()
+        raw_bytes = gzip.decompress(wire_bytes) if is_gz else wire_bytes
+        raw_sha = hashlib.sha256(raw_bytes).hexdigest() if is_gz else wire_sha
+
         ds = read_pbench_file(f)
         h = ds.header
         m = ds.meta
@@ -250,11 +341,32 @@ def build_manifest_from_dir(
                     "max": float(np.max(fin)),
                 }
         url = f"{base_url.rstrip('/')}/{f.name}" if base_url else ""
+        cost_hint: Dict[str, Any] = {
+            "count": int(h.num_polys),
+            "lanes": int(h.num_lanes),
+            "steps": int(h.uniform_steps),
+            "size_bytes": int(len(raw_bytes)),
+        }
+        if is_gz:
+            cost_hint["compressed_size_bytes"] = int(len(wire_bytes))
+
+        cert_block: Optional[Dict[str, Any]] = None
+        if cert_fn is not None:
+            cert_res = cert_fn(f, verify_bits=verify_bits, workers=workers)
+            if not cert_res.passed:
+                raise RuntimeError(
+                    f"Shard certification FAILED for {f.name}: {cert_res.failures[:3]}"
+                )
+            cert_block = cert_res.to_manifest_dict()
+
         entry = ManifestEntry(
             id=ds.dataset_id,
             file=f.name,
             url=url,
-            sha256=sha256_file(f),
+            sha256=wire_sha,
+            compression="gzip" if is_gz else "none",
+            compressed_size_bytes=int(len(wire_bytes)) if is_gz else 0,
+            uncompressed_sha256=raw_sha if is_gz else "",
             summary=str(m.get("summary", "")),
             math_family=str(m.get("math_family", "")),
             failure_modes_targeted=list(m.get("failure_modes_targeted", [])),
@@ -268,17 +380,13 @@ def build_manifest_from_dir(
             oracle_bits=int(h.oracle_bits),
             multiplicity_max=int(m.get("multiplicity_max", 1)),
             condition_number_summary=kappa_summary or dict(m.get("condition_number_summary", {})),
-            cost_hint={
-                "count": int(h.num_polys),
-                "lanes": int(h.num_lanes),
-                "steps": int(h.uniform_steps),
-                "size_bytes": int(f.stat().st_size),
-            },
+            cost_hint=cost_hint,
             num_polys=int(h.num_polys),
             num_lanes=int(h.num_lanes),
             sampling_policy=str(m.get("sampling_policy", "always_full")),
             default_sample_count=int(m.get("default_sample_count", 0)),
             default_gates=dict(m.get("default_gates", {})),
+            certification=cert_block,
         )
         datasets.append(entry.to_dict())
     return {

@@ -15,9 +15,15 @@ store = pb.DatasetStore.from_manifests(
 )
 
 # Query metadata without downloading binary shards
-entries = store.query(tags=["quartic"], domain="real", max_bits=53)
+entries = store.query(
+    tags=["quartic"],
+    exclude_tags=["soak"],
+    domain="real",
+    max_bits=53,
+    recommended_for="pr_gate",
+)
 
-# Fetch, SHA-256 verify, and load selected shards
+# Fetch, SHA-256 verify, and load selected shards (transparently inflates .pbench.gz)
 datasets = store.select(ids=["quartic_toms_table1_26", "quartic_extreme_scales"])
 ds = datasets[0]
 
@@ -134,7 +140,45 @@ report.write_json("report.json")
 | `CertificationSoundnessEvaluator` | `false_certifications`, `rouche_bijection_failures`, `certified_rate` |
 | `DiagnosticsCalibrationEvaluator` | `cond_est_ratio_median`, `diag_flagged_rate` |
 | `WarmStartEvaluator` | `warm_hit_rate_pct` |
-| `PerformanceEvaluator` | `ns_per_poly_median`, `ns_per_poly_p90`, `ns_per_poly_p99`, `mpolys_per_sec`, `timed_window_ms` |
+| `PerformanceEvaluator` | `ns_per_poly_median`, `ns_per_poly_p90`, `ns_per_poly_p99`, `mpolys_per_sec`, `timed_window_ms`, `working_set_bytes`, `soak_batch_p99_ms` |
+| `ProceduralGraphicsSanityEvaluator` | `gfx_interval_violations`, `gfx_first_root_violations`, `gfx_non_finite_count` (oracle-free sanity checks on procedural soak) |
+
+### Streaming Soak & Procedural Generators (`v1.9.0`)
+
+```python
+# Bounded-RAM shard-by-shard streaming evaluation
+entries = store.query(recommended_for="nightly_soak")
+report = runner.compare_streaming([adapter], store, entries, mode="full")
+
+# Deterministic SplitMix64 procedural soak (zero disk footprint)
+print(pb.list_procedural_recipes())
+soak_report = runner.run_procedural_soak(
+    [adapter],
+    recipe="near_biquad_fam123_real",
+    total_polys=262_144,
+    chunk_size=65_536,
+    seed=0x504F4C5942454E43,
+)
+```
+
+### Offline Mathematical Certification & Catalog Doc Generation (`v1.9.0`)
+
+```python
+# Certify a static shard with exact dyadic/rational arithmetic + Vieta factor-expansion proof
+cert = pb.certify_shard("shards/quartic_toms_table1_26.pbench.gz", verify_bits=256)
+assert cert.passed
+print(cert.cert_hash, cert.max_vieta_err, cert.max_residual_err)
+
+# O(1) manifest certification verification (no mpmath or shard download needed)
+ok, issues = pb.verify_manifest_certifications("manifests/public_manifest.json")
+assert ok, issues
+
+# Generate deterministic Markdown / HTML catalog docs
+md = pb.generate_catalog_markdown(
+    ["manifests/public_manifest.json", "manifests/soak_manifest.json"],
+    title="polybench Public & Soak Dataset Catalog",
+)
+```
 
 ---
 
@@ -153,12 +197,18 @@ report.write_json("report.json")
 
 ## 5. CLI Reference (`polybench`)
 
+See [`docs/cli_tools.md`](cli_tools.md) for full flag documentation and workflows.
+
 ```bash
-polybench index build --dir shards/ --name my-v1 --output manifest.json
-polybench catalog query --manifest manifests/public_manifest.json --tag quartic
+polybench index build --dir shards/ --name my-v1 --compress gzip --certify --output manifest.json
+polybench certify path/to/shard.pbench.gz --verify-bits 256 --workers 8
+polybench certify --verify-manifest manifests/public_manifest.json --verify-manifest manifests/soak_manifest.json
+polybench catalog query --manifest manifests/public_manifest.json --tag quartic --exclude-tag soak
 polybench catalog export --manifest manifests/public_manifest.json --output catalog.jsonl
-polybench inspect path/to/shard.pbench --cases 5
-polybench fetch --manifest manifests/public_manifest.json --cache-dir /tmp/pb_cache
+polybench catalog docs --manifest manifests/public_manifest.json --manifest manifests/soak_manifest.json --output docs/datasets.md
+polybench catalog docs --manifest manifests/public_manifest.json --manifest manifests/soak_manifest.json --check docs/datasets.md
+polybench inspect path/to/shard.pbench.gz --cases 5
+polybench fetch --manifest manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak --verify-cert --cache-dir /tmp/pb_cache
 polybench dashboard ingest --report r.json --history h.jsonl --platform linux-x86_64
 polybench dashboard build --history h.jsonl --out-dir _site
 polybench dashboard check --history h.jsonl --max-slowdown-pct 15

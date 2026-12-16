@@ -4,6 +4,8 @@
 // timing loop, declarative GatePolicy, and automatic 1-case .pbench repro export.
 
 #include "evaluators.hpp"
+#include "generators.hpp"
+#include "manifest.hpp"
 #include "sampler.hpp"
 
 #include <algorithm>
@@ -119,7 +121,25 @@ public:
         evaluators_.push_back(std::make_shared<CertificationSoundnessEvaluator>());
         evaluators_.push_back(std::make_shared<DiagnosticsCalibrationEvaluator>());
         evaluators_.push_back(std::make_shared<WarmStartEvaluator>());
+        evaluators_.push_back(std::make_shared<ProceduralGraphicsSanityEvaluator>());
         evaluators_.push_back(std::make_shared<PerformanceEvaluator>());
+    }
+
+    static std::uint64_t estimate_working_set_bytes(const LoadedDataset& ds,
+                                                    const SolverMetadata& meta,
+                                                    EvalMode eval_mode) {
+        std::uint64_t elem_b = (meta.coeff_type == NumericType::FP32) ? 4u : 8u;
+        std::uint64_t coeff_mult = ds.header.is_complex_coeffs ? 2u : 1u;
+        std::uint64_t in_bytes = ds.header.total_coeffs * elem_b * coeff_mult;
+        std::uint64_t out_bytes = 0;
+        if (eval_mode == EvalMode::FIRST_ROOT) {
+            out_bytes = static_cast<std::uint64_t>(ds.num_polys()) * (elem_b + 1u);
+        } else if (eval_mode == EvalMode::REAL_ONLY || eval_mode == EvalMode::REAL_INTERVAL) {
+            out_bytes = ds.header.total_roots * elem_b + static_cast<std::uint64_t>(ds.num_polys()) * 4u;
+        } else {
+            out_bytes = ds.header.total_roots * elem_b * 2u;
+        }
+        return in_bytes + out_bytes;
     }
 
     SolverReport run_solver(ISolverAdapter& adapter,
@@ -245,6 +265,7 @@ public:
             ts.repeats = reps;
             ts.inner_iters = inner_iters;
             ts.timed_window_ms = total_window_ms;
+            ts.working_set_bytes = estimate_working_set_bytes(ds, rep.metadata, cfg.eval_mode);
             ts.ns_per_poly_min = ns_samples.front();
             ts.ns_per_poly_median = detail::quantile_sorted(ns_samples, 0.50);
             ts.ns_per_poly_p90 = detail::quantile_sorted(ns_samples, 0.90);
@@ -311,6 +332,111 @@ public:
         br.mode = (cfg.sampling.mode == SamplingMode::FULL) ? "full" : "sample";
         for (auto* a : adapters) {
             br.solvers.push_back(run_solver(*a, datasets, cfg));
+        }
+        return br;
+    }
+
+    // Bounded-RAM streaming execution: loads ONE shard (.pbench / .pbench.gz) at a time,
+    // runs all adapters on it, collects metrics & failure repros, and releases memory before
+    // moving to the next shard. Produces metrics bit-identical to compare().
+    BenchmarkReport compare_streaming(const DatasetStore& store,
+                                      const std::vector<ManifestDataset>& entries,
+                                      const std::vector<ISolverAdapter*>& adapters,
+                                      const RunConfig& cfg = {}) const {
+        BenchmarkReport br;
+        br.seed = cfg.sampling.seed;
+        br.mode = (cfg.sampling.mode == SamplingMode::FULL) ? "full" : "sample";
+        br.solvers.resize(adapters.size());
+        for (std::size_t si = 0; si < adapters.size(); ++si) {
+            br.solvers[si].metadata = adapters[si]->metadata();
+            br.solvers[si].passed = true;
+        }
+
+        for (const auto& entry : entries) {
+            LoadedDataset raw_ds = store.load_entry(entry);
+            std::vector<LoadedDataset> single;
+            single.push_back(std::move(raw_ds));
+            for (std::size_t si = 0; si < adapters.size(); ++si) {
+                SolverReport part = run_solver(*adapters[si], single, cfg);
+                auto& dst = br.solvers[si];
+                if (!part.passed) dst.passed = false;
+                for (auto& dm : part.datasets) dst.datasets.push_back(std::move(dm));
+                for (auto& f : part.failures) {
+                    if (dst.failures.size() < 200) dst.failures.push_back(std::move(f));
+                }
+            }
+        }
+
+        // Recompute global & by_tag aggregates across all streamed shards
+        for (auto& rep : br.solvers) {
+            rep.global.scalars.clear();
+            rep.by_tag.clear();
+            for (const auto& ev : evaluators_) ev->aggregate(rep.datasets, rep.global);
+            std::map<std::string, std::vector<DatasetMetrics>> tag_buckets;
+            for (const auto& dm : rep.datasets) {
+                if (dm.skipped) continue;
+                for (const auto& tg : dm.tags) tag_buckets[tg].push_back(dm);
+            }
+            for (const auto& kv : tag_buckets) {
+                AggregateMetrics agg;
+                for (const auto& ev : evaluators_) ev->aggregate(kv.second, agg);
+                rep.by_tag[kv.first] = std::move(agg);
+            }
+        }
+        return br;
+    }
+
+    // Chunked procedural soak execution: generates bounded-RAM chunks of ProceduralSpec
+    // across total_lanes (zero disk footprint), runs all adapters & evaluators per chunk,
+    // and aggregates into one BenchmarkReport (auto-exporting any failing polynomial to repro_dir).
+    BenchmarkReport run_procedural_soak(const std::vector<ISolverAdapter*>& adapters,
+                                        const ProceduralSpec& spec,
+                                        std::size_t chunk_lanes = 65536,
+                                        const RunConfig& cfg = {}) const {
+        BenchmarkReport br;
+        br.seed = spec.seed;
+        br.mode = "procedural_soak";
+        br.solvers.resize(adapters.size());
+        for (std::size_t si = 0; si < adapters.size(); ++si) {
+            br.solvers[si].metadata = adapters[si]->metadata();
+            br.solvers[si].passed = true;
+        }
+
+        const std::size_t step_lanes = std::max<std::size_t>(1, chunk_lanes);
+        for (std::size_t off = 0; off < spec.count; off += step_lanes) {
+            ProceduralSpec chunk = spec;
+            chunk.lane_offset = spec.lane_offset + off;
+            chunk.count = std::min(step_lanes, spec.count - off);
+            std::vector<LoadedDataset> single;
+            single.push_back(generate_procedural_dataset(chunk));
+            if (spec.count > step_lanes) {
+                single[0].meta.dataset_id += "_chunk" + std::to_string(off / step_lanes);
+            }
+            for (std::size_t si = 0; si < adapters.size(); ++si) {
+                SolverReport part = run_solver(*adapters[si], single, cfg);
+                auto& dst = br.solvers[si];
+                if (!part.passed) dst.passed = false;
+                for (auto& dm : part.datasets) dst.datasets.push_back(std::move(dm));
+                for (auto& f : part.failures) {
+                    if (dst.failures.size() < 200) dst.failures.push_back(std::move(f));
+                }
+            }
+        }
+
+        for (auto& rep : br.solvers) {
+            rep.global.scalars.clear();
+            rep.by_tag.clear();
+            for (const auto& ev : evaluators_) ev->aggregate(rep.datasets, rep.global);
+            std::map<std::string, std::vector<DatasetMetrics>> tag_buckets;
+            for (const auto& dm : rep.datasets) {
+                if (dm.skipped) continue;
+                for (const auto& tg : dm.tags) tag_buckets[tg].push_back(dm);
+            }
+            for (const auto& kv : tag_buckets) {
+                AggregateMetrics agg;
+                for (const auto& ev : evaluators_) ev->aggregate(kv.second, agg);
+                rep.by_tag[kv.first] = std::move(agg);
+            }
         }
         return br;
     }
