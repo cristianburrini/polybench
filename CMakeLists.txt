@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(polybench VERSION 1.9.1 LANGUAGES CXX)
+project(polybench VERSION 1.9.2 LANGUAGES CXX)
 
 add_library(polybench INTERFACE)
 add_library(polybench::polybench ALIAS polybench)
