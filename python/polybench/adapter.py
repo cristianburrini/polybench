@@ -199,7 +199,7 @@ class MultiLaneResponse:
 
     def set_step_roots(self, t: int, roots_arr: np.ndarray, warm_hits: Optional[np.ndarray] = None) -> None:
         arr = np.asarray(roots_arr, dtype=np.complex128)
-        if arr.shape == (self.uniform_degree, self.num_lanes):
+        if arr.shape != (self.num_lanes, self.uniform_degree) and arr.shape == (self.uniform_degree, self.num_lanes):
             arr = arr.T
         if arr.shape != (self.num_lanes, self.uniform_degree):
             raise ValueError(f"Unexpected step roots shape {arr.shape}")
@@ -230,11 +230,11 @@ class MultiLaneResponse:
         rad = np.asarray(radii_arr, dtype=np.float64)
         cid = np.asarray(cluster_ids_arr, dtype=np.int32)
         st = np.asarray(status_arr, dtype=np.uint8)
-        if rad.shape == (self.uniform_degree, self.num_polys):
+        if rad.shape != (self.num_polys, self.uniform_degree) and rad.shape == (self.uniform_degree, self.num_polys):
             rad = rad.T
-        if cid.shape == (self.uniform_degree, self.num_polys):
+        if cid.shape != (self.num_polys, self.uniform_degree) and cid.shape == (self.uniform_degree, self.num_polys):
             cid = cid.T
-        if st.shape == (self.uniform_degree, self.num_polys):
+        if st.shape != (self.num_polys, self.uniform_degree) and st.shape == (self.uniform_degree, self.num_polys):
             st = st.T
         self.radii = [rad[i] for i in range(self.num_polys)]
         self.cluster_ids = [cid[i] for i in range(self.num_polys)]

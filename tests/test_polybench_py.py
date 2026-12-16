@@ -1478,6 +1478,28 @@ def test_certification_soundness_dd106_quantization_for_qd212_exact_root():
     assert out2.scalars["false_certifications"] == 1.0
 
 
+def test_set_flat_certified_square_n_equals_d_no_transpose():
+    """Regression: set_flat_certified must NOT transpose (N, D) arrays when N == D."""
+    coeffs = [np.array([1.0, -2.0, 1.0], dtype=np.float64) for _ in range(2)]
+    roots_dd = [np.array([[1.0, 0.0, 0.0, 0.0], [1.0, 0.0, 0.0, 0.0]], dtype=np.float64) for _ in range(2)]
+    ds = pb.read_pbench_bytes(pb.write_pbench_bytes(
+        dataset_id="sq_nd", meta={"summary": "Square N==D"}, coeffs_list=coeffs, roots_dd_list=roots_dd
+    ))
+    req = pb.MultiLaneRequest(ds)
+    resp = pb.MultiLaneResponse(req)
+    # Row 0 has radii [1e-10, 2e-10], Row 1 has radii [3e-10, 4e-10] (N=2, D=2)
+    roots = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.complex128)
+    radii = np.array([[1e-10, 2e-10], [3e-10, 4e-10]], dtype=np.float64)
+    cids = np.array([[0, 1], [10, 11]], dtype=np.int32)
+    st = np.array([[1, 2], [2, 1]], dtype=np.uint8)
+    resp.set_flat_certified(roots, radii, cids, st)
+    assert np.allclose(resp.radii[0], [1e-10, 2e-10])
+    assert np.allclose(resp.radii[1], [3e-10, 4e-10])
+    assert list(resp.cluster_ids[0]) == [0, 1]
+    assert list(resp.root_status[0]) == [1, 2]
+
+
+
 
 
 
