@@ -1,6 +1,6 @@
 {
   "manifest_version": 1,
-  "name": "polybench-public-datasets-v6",
+  "name": "polybench-public-datasets-v7",
   "datasets": [
     {
       "id": "fp32_tier_a_cmplx_d04",
@@ -1352,6 +1352,298 @@
         "wire_sha256": "141fbff9dd6f7449fda35ae0a26208104cb007f3126bb70391416ff57464d953",
         "certified_utc": "2026-12-16T00:49:00Z",
         "cert_hash": "c6e76c9554bed6f327bf58614b6eeb2711cdf8bbaa13d6139524cd5d8bd784f3"
+      }
+    },
+    {
+      "id": "poly_qd_cmplx_clusters_fp64",
+      "file": "poly_qd_cmplx_clusters_fp64.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v7/poly_qd_cmplx_clusters_fp64.pbench",
+      "sha256": "61bd85cb24c91cc02ba10f5516949680fa6f0cf46e7b174978d894a5db463177",
+      "compression": "none",
+      "summary": "24 complex exact-FP64 ill-conditioned & clustered polynomials: complex Mignotte k=2/3, off-origin exact multiplicities m=4..6, and extreme power-of-2 scaled clusters (2^+/-120..160).",
+      "math_family": "qd212_complex_clusters",
+      "failure_modes_targeted": [
+        "complex_high_cond",
+        "off_origin_cmplx_multiplicity",
+        "qd_subnormal_rescaling"
+      ],
+      "domain_tags": [
+        "tier_qd",
+        "complex",
+        "high_cond",
+        "extreme_scale"
+      ],
+      "tags": [
+        "tier_qd",
+        "general_poly",
+        "certified",
+        "complex",
+        "high_cond",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        24
+      ],
+      "coeff_domain": "complex",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 512,
+      "multiplicity_max": 6,
+      "condition_number_summary": {
+        "median": 0.14284216830907875,
+        "p95": 1e+30,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "targeted_debug",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 24,
+        "lanes": 24,
+        "steps": 1,
+        "size_bytes": 88616
+      },
+      "num_polys": 24,
+      "num_lanes": 24,
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 1024,
+        "polys_verified": 24,
+        "roots_verified": 309,
+        "max_vieta_rel_err": 3.992085706298576e-163,
+        "max_bwd_err_hp": 1.0735078274405332e-162,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "61bd85cb24c91cc02ba10f5516949680fa6f0cf46e7b174978d894a5db463177",
+        "wire_sha256": "61bd85cb24c91cc02ba10f5516949680fa6f0cf46e7b174978d894a5db463177",
+        "certified_utc": "2026-12-16T20:07:39Z",
+        "cert_hash": "f055107a40c6743046492b84ae54f995f8671fa51bc8092dfae3e2f133df3204"
+      }
+    },
+    {
+      "id": "poly_qd_exact_multiplicity_fp64",
+      "file": "poly_qd_exact_multiplicity_fp64.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v7/poly_qd_exact_multiplicity_fp64.pbench",
+      "sha256": "042f170fcbe724be326673489c40b6ac183beebd6bc846592d9b18853d317c7a",
+      "compression": "none",
+      "summary": "24 real bit-exact FP64 polynomials with exact algebraic multiplicities m=4..8 (pure, mixed with simple roots, twin high-multiplicity, and complex-conjugate high-multiplicity).",
+      "math_family": "qd212_exact_multiplicity_real",
+      "failure_modes_targeted": [
+        "exact_multiplicity_m4_to_m8",
+        "puiseux_radius_tightening",
+        "no_false_isolation"
+      ],
+      "domain_tags": [
+        "tier_qd",
+        "multiplicity",
+        "cluster"
+      ],
+      "tags": [
+        "tier_qd",
+        "general_poly",
+        "certified",
+        "real",
+        "multiplicity",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        4,
+        12
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 512,
+      "multiplicity_max": 8,
+      "condition_number_summary": {
+        "median": 1e+30,
+        "p95": 1e+30,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "targeted_debug",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 24,
+        "lanes": 24,
+        "steps": 1,
+        "size_bytes": 12698
+      },
+      "num_polys": 24,
+      "num_lanes": 24,
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 1024,
+        "polys_verified": 24,
+        "roots_verified": 188,
+        "max_vieta_rel_err": 0.0,
+        "max_bwd_err_hp": 0.0,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "042f170fcbe724be326673489c40b6ac183beebd6bc846592d9b18853d317c7a",
+        "wire_sha256": "042f170fcbe724be326673489c40b6ac183beebd6bc846592d9b18853d317c7a",
+        "certified_utc": "2026-12-16T20:07:39Z",
+        "cert_hash": "476c24d1cd30c381371010cc6e93bf7d6de5ab112ecd1db708ae2748b046fbe4"
+      }
+    },
+    {
+      "id": "poly_qd_high_cond_fp64",
+      "file": "poly_qd_high_cond_fp64.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v7/poly_qd_high_cond_fp64.pbench",
+      "sha256": "580336ba60c2f473c409323bbd0d19b47a36c6458cb42a1d181532d6d1668b8c",
+      "compression": "none",
+      "summary": "48 real exact-FP64 ill-conditioned polynomials (kappa in [1e16, 1e44]): Mignotte k=2/3/4 real & conjugate pairs, Wilkinson W18-W20, and shifted Wilkinson \u2014 defeating DD-106 and certifying in QD-212.",
+      "math_family": "qd212_high_condition_real",
+      "failure_modes_targeted": [
+        "dd106_floor_exceeded",
+        "ultra_tight_pair",
+        "ultra_tight_triple_quad",
+        "high_condition_fp64"
+      ],
+      "domain_tags": [
+        "tier_qd",
+        "high_cond",
+        "mignotte",
+        "wilkinson"
+      ],
+      "tags": [
+        "tier_qd",
+        "general_poly",
+        "certified",
+        "real",
+        "high_cond",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        12,
+        32
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 512,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 0.12504112942185217,
+        "p95": 1e+30,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "targeted_debug",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 48,
+        "lanes": 48,
+        "steps": 1,
+        "size_bytes": 266087
+      },
+      "num_polys": 48,
+      "num_lanes": 48,
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 1024,
+        "polys_verified": 48,
+        "roots_verified": 929,
+        "max_vieta_rel_err": 1.0521052842851206e-162,
+        "max_bwd_err_hp": 1.504703881371795e-162,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "580336ba60c2f473c409323bbd0d19b47a36c6458cb42a1d181532d6d1668b8c",
+        "wire_sha256": "580336ba60c2f473c409323bbd0d19b47a36c6458cb42a1d181532d6d1668b8c",
+        "certified_utc": "2026-12-16T20:07:40Z",
+        "cert_hash": "e88e9bf98dc870e13c91d16f1dd4683f215bd193e55c0d16cfd1a55aeddcd3ed"
+      }
+    },
+    {
+      "id": "poly_qd_mixed_batch_stress",
+      "file": "poly_qd_mixed_batch_stress.pbench.gz",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v7/poly_qd_mixed_batch_stress.pbench.gz",
+      "sha256": "d532702d458764fc75b35ec90a5d0e8066c2a1ee2d893e838466d097767acfe3",
+      "compression": "gzip",
+      "compressed_size_bytes": 3536945,
+      "uncompressed_sha256": "0c8d62f375a185f566f082a75d1616a34d87e01ff6c9fae7e5eb970f0414289a",
+      "summary": "2,048 degree-16 real exact-FP64 mixed-batch stress shard (98.0% easy FP64 / 1.5% DD-106 / 0.5% QD-212) verifying selective escalation and low amortized batch latency.",
+      "math_family": "qd212_mixed_batch_stress",
+      "failure_modes_targeted": [
+        "selective_escalation",
+        "amortized_throughput",
+        "mixed_tier_certification"
+      ],
+      "domain_tags": [
+        "tier_qd",
+        "mixed_batch",
+        "throughput"
+      ],
+      "tags": [
+        "tier_qd",
+        "general_poly",
+        "certified",
+        "real",
+        "mixed_batch"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        16,
+        16
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 53,
+      "oracle_bits": 512,
+      "multiplicity_max": 1,
+      "condition_number_summary": {
+        "median": 1.2362440793112293,
+        "p95": 6.412966709937529,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "pareto_bench"
+      ],
+      "cost_hint": {
+        "count": 2048,
+        "lanes": 2048,
+        "steps": 1,
+        "size_bytes": 10365574,
+        "compressed_size_bytes": 3536945
+      },
+      "num_polys": 2048,
+      "num_lanes": 2048,
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 1024,
+        "polys_verified": 2048,
+        "roots_verified": 32768,
+        "max_vieta_rel_err": 7.03757340541042e-163,
+        "max_bwd_err_hp": 6.188596093358453e-163,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "0c8d62f375a185f566f082a75d1616a34d87e01ff6c9fae7e5eb970f0414289a",
+        "wire_sha256": "d532702d458764fc75b35ec90a5d0e8066c2a1ee2d893e838466d097767acfe3",
+        "certified_utc": "2026-12-16T20:07:45Z",
+        "cert_hash": "e948244aee1d0760599572fbe59e14b251a5abe28dd454580cdf20e86cd2ff36"
       }
     },
     {

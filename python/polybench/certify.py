@@ -144,9 +144,15 @@ def _vieta_rel_err_hp(coeffs_mp: Sequence[Any], roots_mp: Sequence[Any], mp: Any
     return float(max_err)
 
 
-def _conj_and_nreal_check(roots_mp: Sequence[Any], expected_nreal: int, has_exact_nreal: bool, mp: Any) -> Tuple[float, bool]:
+def _conj_and_nreal_check(
+    roots_mp: Sequence[Any],
+    expected_nreal: int,
+    has_exact_nreal: bool,
+    mp: Any,
+    real_tol_val: Any = None,
+) -> Tuple[float, bool]:
     """Check conjugate pairing and real-root count for real-coefficient polynomials."""
-    real_tol = mp.mpf("1e-20")
+    real_tol = real_tol_val if real_tol_val is not None else mp.mpf("1e-20")
     reals = 0
     non_reals = []
     for z in roots_mp:
@@ -281,7 +287,15 @@ def _certify_chunk_worker(args: Tuple[Any, ...]) -> Dict[str, Any]:
 
         # 5. Conjugate symmetry & exact_nreal (real-coeff polynomials)
         if not is_complex:
-            c_err, nr_ok = _conj_and_nreal_check(roots_mp, int(chunk_nreal[pos]), has_exact_nreal, mp)
+            if root_enc == NumericType.MP_DYADIC:
+                # High-precision oracle: distinguish genuine ultra-tight conjugate pairs (Im ~ 1e-36)
+                # from real roots (Im == 0 or <= 1000 * oracle_radius).
+                r_tol = max(mp.mpf("1e-80"), mp.mpf(1000) * mp.mpf(ora_r_max))
+            else:
+                r_tol = mp.mpf("1e-20")
+            c_err, nr_ok = _conj_and_nreal_check(
+                roots_mp, int(chunk_nreal[pos]), has_exact_nreal, mp, real_tol_val=r_tol
+            )
             if c_err > max_conj:
                 max_conj = c_err
             if c_err > max(conj_tol, 100.0 * ora_r_max):

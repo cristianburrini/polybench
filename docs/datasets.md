@@ -7,11 +7,11 @@
 
 ## Catalog Summary
 
-- **Source Manifest(s):** `polybench-public-datasets-v6` (`public_manifest.json`), `polybench-soak-datasets-v6` (`soak_manifest.json`)
-- **Total Shards:** **55** (25 gzip-compressed `.pbench.gz`, 30 raw `.pbench`)
-- **Total Oracle-Backed Polynomials:** **515,945**
-- **Total Footprint:** **85.00 MB** on-wire / **149.73 MB** uncompressed
-- **Mathematical Certification (`polybench certify`):** **55 / 55** shards certified (`cert_hash` verified)
+- **Source Manifest(s):** `polybench-public-datasets-v7` (`public_manifest.json`), `polybench-soak-datasets-v6` (`soak_manifest.json`)
+- **Total Shards:** **59** (26 gzip-compressed `.pbench.gz`, 33 raw `.pbench`)
+- **Total Oracle-Backed Polynomials:** **518,089**
+- **Total Footprint:** **88.73 MB** on-wire / **159.96 MB** uncompressed
+- **Mathematical Certification (`polybench certify`):** **59 / 59** shards certified (`cert_hash` verified)
 
 ## Scenario-Class Rollup
 
@@ -25,14 +25,15 @@
 | **6. Low-Degree Real (D = 1..3)** | 3 | 1,536 | 1–3 | real | 242.3 KB | 3/3 | `pareto_bench`, `pr_gate` |
 | **7. Medium-Degree Real (D = 5..16)** | 6 | 14,336 | 5–16 | real | 6.21 MB / 8.78 MB | 6/6 | `pareto_bench`, `pr_gate`, `soak` |
 | **8. High-Degree & D>64 Fallback (D = 20..70)** | 5 | 2,752 | 20–70 | real | 3.84 MB / 5.02 MB | 5/5 | `pareto_bench`, `pr_gate`, `soak` |
-| **9. Complex General-Degree (D = 8, 16)** | 2 | 768 | 8–16 | complex | 555.6 KB | 2/2 | `pareto_bench`, `pr_gate` |
+| **9. Complex General-Degree (D = 8, 16)** | 3 | 792 | 4–24 | complex | 642.1 KB | 3/3 | `pareto_bench`, `pr_gate`, `targeted_debug` |
 | **10. Warm-Start Continuation (Real & Complex)** | 5 | 8,320 | 4–8 | complex, real | 1.89 MB / 2.73 MB | 5/5 | `pareto_bench`, `pr_gate` |
 | **11. FP32 Tier-A (Real & Complex, 24-bit)** | 4 | 2,048 | 4–8 | complex, real | 743.5 KB | 4/4 | `pareto_bench`, `pr_gate` |
-| **12. Ill-Conditioned, Clusters & Multiplicity** | 3 | 19 | 5–16 | real | 13.2 KB | 3/3 | `pr_gate`, `targeted_debug` |
+| **12. Ill-Conditioned, Clusters & Multiplicity** | 4 | 43 | 4–16 | real | 25.6 KB | 4/4 | `pareto_bench`, `pr_gate`, `targeted_debug` |
 | **13. Industry Classic Suites (Jenkins–Traub & MPSolve)** | 2 | 22 | 4–15 | real | 14.3 KB | 2/2 | `pareto_bench`, `pr_gate`, `targeted_debug` |
 | **14. Tier-3 Multiprecision (Aurentz 1–20, deg 5..252)** | 2 | 41 | 5–252 | real | 379.8 KB | 2/2 | `nightly`, `pr_gate` |
 | **15. Graphics & Ray-Tracing [0, 1] (Torus, Grazing, Bézier, CCD)** | 6 | 41,472 | 4–12 | real | 9.49 MB / 14.49 MB | 6/6 | `graphics_bench`, `pareto_bench`, `pr_gate`, `soak`, `targeted_debug` |
 | **16. Large-N Memory, GPU & Statistical Tail Soak** | 3 | 400,000 | 4 | real | 53.15 MB / 103.76 MB | 3/3 | `nightly`, `pareto_bench`, `soak` |
+| **Other** | 2 | 2,096 | — | — | — | — | — |
 
 ## Detailed Shard Reference
 
@@ -104,10 +105,11 @@
 | `poly_well_cond_d64` | 128 | 64 | real | 53b/256b | 0.33 / 32.51 | `stratified` | 454.8 KB | CERTIFIED (`650b00d6aa`, vieta `4.8e-31`) | 128 well-conditioned Gaussian real polynomials of degree 64. |
 | `poly_well_cond_d70` | 64 | 70 | real | 53b/256b | 0.32 / 21.53 | `stratified` | 248.8 KB | CERTIFIED (`3db9f236e7`, vieta `5.0e-31`) | 64 well-conditioned Gaussian real polynomials of degree 70. |
 
-### 9. Complex General-Degree (D = 8, 16) (2 shards)
+### 9. Complex General-Degree (D = 8, 16) (3 shards)
 
 | Dataset ID | Polys (`L×T`) | Deg | Domain | Bits (`Coeff/Ora`) | $\kappa$ (`med / max`) | Policy | Size (`Wire/Raw`) | Certification | Summary |
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
+| `poly_qd_cmplx_clusters_fp64` | 24 | 4–24 | complex | 53b/512b | 0.14 / 1.0e+30 | `always_full` | 86.5 KB | CERTIFIED (`f055107a40`, vieta `4.0e-163`) | 24 complex exact-FP64 ill-conditioned & clustered polynomials: complex Mignotte k=2/3, off-origin exact multiplicities m=4..6, and extreme power-of-2 scaled clusters (2^+/-120..160). |
 | `poly_well_cond_cmplx_d08` | 512 | 8 | complex | 53b/256b | 0.82 / 6.21 | `stratified` | 284.8 KB | CERTIFIED (`551d69db16`, vieta `8.5e-32`) | 512 well-conditioned Gaussian complex polynomials of degree 8. |
 | `poly_well_cond_cmplx_d16` | 256 | 16 | complex | 53b/256b | 0.66 / 5.00 | `stratified` | 270.8 KB | CERTIFIED (`a4e53c92e3`, vieta `1.4e-31`) | 256 well-conditioned Gaussian complex polynomials of degree 16. |
 
@@ -130,11 +132,12 @@
 | `fp32_tier_a_d04` | 512 | 4 | real | 24b/256b | 1.31 / 23.99 | `stratified` | 126.8 KB | CERTIFIED (`7be89fa41f`, vieta `6.3e-32`) | 512 Tier-A (<=24-bit exact FP32) degree-4 polynomials backed by 256-bit MPSolve oracle; evaluates FP32, FP64, DD106, and MPFR bit-exactly. |
 | `fp32_tier_a_d08` | 512 | 8 | real | 24b/256b | 0.94 / 33.75 | `stratified` | 230.8 KB | CERTIFIED (`129600525d`, vieta `1.1e-31`) | 512 Tier-A (<=24-bit exact FP32) degree-8 polynomials backed by 256-bit MPSolve oracle; evaluates FP32, FP64, DD106, and MPFR bit-exactly. |
 
-### 12. Ill-Conditioned, Clusters & Multiplicity (3 shards)
+### 12. Ill-Conditioned, Clusters & Multiplicity (4 shards)
 
 | Dataset ID | Polys (`L×T`) | Deg | Domain | Bits (`Coeff/Ora`) | $\kappa$ (`med / max`) | Policy | Size (`Wire/Raw`) | Certification | Summary |
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | `poly_exact_multiplicity` | 4 | 6–11 | real | 53b/256b | 1.0e+30 / 1.0e+30 | `always_full` | 2.9 KB | CERTIFIED (`2f42f690c5`, vieta `2.6e-257`) | Exact high-multiplicity polynomials (up to 5-fold roots) for Bini-Fiorentino cluster certification & Rouché soundness. |
+| `poly_qd_exact_multiplicity_fp64` | 24 | 4–12 | real | 53b/512b | 1.0e+30 / 1.0e+30 | `always_full` | 12.4 KB | CERTIFIED (`476c24d1cd`, vieta `0.0e+00`) | 24 real bit-exact FP64 polynomials with exact algebraic multiplicities m=4..8 (pure, mixed with simple roots, twin high-multiplicity, and complex-conjugate high-multiplicity). |
 | `poly_tight_clusters` | 6 | 5–6 | real | 53b/256b | 4.6e+06 / 1.6e+11 | `always_full` | 3.0 KB | CERTIFIED (`102836796a`, vieta `4.2e-32`) | Off-origin real and complex tight root clusters (separation 1e-3 to 1e-7) targeting DD-106 Taylor-shift cluster zooming. |
 | `poly_wilkinson_mignotte_ortho` | 9 | 8–16 | real | 53b/256b | 5.0e+03 / 2.0e+10 | `always_full` | 7.3 KB | CERTIFIED (`779c33f253`, vieta `1.2e-31`) | Classic ill-conditioned & orthogonal polynomials: Wilkinson W10-W15, Mignotte d8-d12, Chebyshev T12/T16. |
 
@@ -171,6 +174,13 @@
 | `soak_quartic_near_biquad_200k` | 200,000 | 4 | real | 53b/256b | 0.50 / 0.50 | `stratified` | 21.08 MB / 51.88 MB | CERTIFIED (`1a9ef49ab6`, vieta `9.8e-32`) | 200,000 real near-biquadratic quartics across Families 1-3 (d<0 & d>0, log10\|b\| in [-20,-8] U {0}, log10\|c1\|,\|c3\| in [-18,-8]) matching ACM TOMS Remark 2024 failure campaign scale with 256-bit MPSolve oracle roots. |
 | `soak_quartic_sample_f_100k` | 100,000 | 4 | real | 53b/256b | 1.27 / 831.92 | `stratified` | 15.61 MB / 25.94 MB | CERTIFIED (`713b4027b0`, vieta `7.5e-32`) | 100,000 ACM TOMS Remark 2022 Sample F quartics (monic random coeffs in [-10, 10], d=1) with 256-bit MPSolve oracle roots for deep 1e-5 survival CDF verification. |
 
+### Other / Custom Shards (2 shards)
+
+| Dataset ID | Polys (`L×T`) | Deg | Domain | Bits (`Coeff/Ora`) | $\kappa$ (`med / max`) | Policy | Size (`Wire/Raw`) | Certification | Summary |
+| :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
+| `poly_qd_high_cond_fp64` | 48 | 12–32 | real | 53b/512b | 0.13 / 1.0e+30 | `always_full` | 259.9 KB | CERTIFIED (`e88e9bf98d`, vieta `1.1e-162`) | 48 real exact-FP64 ill-conditioned polynomials (kappa in [1e16, 1e44]): Mignotte k=2/3/4 real & conjugate pairs, Wilkinson W18-W20, and shifted Wilkinson — defeating DD-106 and certifying in QD-212. |
+| `poly_qd_mixed_batch_stress` | 2,048 | 16 | real | 53b/512b | 1.24 / 1.0e+30 | `always_full` | 3.37 MB / 9.89 MB | CERTIFIED (`e948244aee`, vieta `7.0e-163`) | 2,048 degree-16 real exact-FP64 mixed-batch stress shard (98.0% easy FP64 / 1.5% DD-106 / 0.5% QD-212) verifying selective escalation and low amortized batch latency. |
+
 ## Soak Shards & Working-Set Sizing
 
 | Shard ID | Polys | Deg | Domain | Est. FP32 Working Set | Est. FP64 Working Set | Cache / Target Tier |
@@ -198,11 +208,11 @@ For DRAM-bound CPU/OpenMP bandwidth soak, CUDA GPU SM saturation (`256k–4M` la
 
 ```bash
 # 1. Verify O(1) shard certification attestations (cert_hash + SHA-256 bindings)
-polybench certify --verify-manifest manifests/public_manifest.json
+polybench certify --verify-manifest /mnt/c/Users/crist/.gemini/antigravity/worktrees/polybench/feat_v19_soak_compression_docs/manifests/public_manifest.json
 
 # 2. Query catalog metadata without downloading shards
-polybench catalog query --manifest manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak
+polybench catalog query --manifest /mnt/c/Users/crist/.gemini/antigravity/worktrees/polybench/feat_v19_soak_compression_docs/manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak
 
 # 3. Fetch only lightweight PR-gate shards (never pulls large soak shards on PR CI)
-polybench fetch --manifest manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak --exclude-tag tier_c
+polybench fetch --manifest /mnt/c/Users/crist/.gemini/antigravity/worktrees/polybench/feat_v19_soak_compression_docs/manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak --exclude-tag tier_c
 ```

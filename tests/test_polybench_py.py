@@ -1315,6 +1315,45 @@ def test_streaming_runner_and_procedural_soak_py(tmp_path: Path):
     assert br_sa.solvers[0].datasets[0].scalars["bwd_max"] < 1e-9
 
 
+def test_certify_mp_dyadic_ultra_tight_conjugate_pair(tmp_path: Path):
+    """Regression: 512-bit MP_DYADIC real polynomial with ultra-tight conjugate pair (Im ~ 1e-25)
+    must NOT misclassify non-real roots as real during exact_nreal certification."""
+    import mpmath as mp
+
+    mp.mp.dps = 120
+    # x^2 + 1e-50 = (x - 1e-25 i)(x + 1e-25 i), exact_nreal = 0, exact FP64 coeffs!
+    c = np.array([1e-50, 0.0, 1.0], dtype=np.float64)
+    im_exact = mp.sqrt(mp.mpf(float.fromhex(float(1e-50).hex())))
+    # Format as comma-separated high-precision MP_DYADIC strings ("re,im")
+    r_pos = f"0.0,{mp.nstr(im_exact, 100)}"
+    r_neg = f"0.0,-{mp.nstr(im_exact, 100)}"
+    roots_dd = np.array(
+        [[0.0, 0.0, float(im_exact), 0.0], [0.0, 0.0, -float(im_exact), 0.0]],
+        dtype=np.float64,
+    )
+    shard = tmp_path / "tight_conj_mp.pbench"
+    pb.write_pbench_file(
+        shard,
+        dataset_id="tight_conj_mp",
+        meta={"summary": "Ultra-tight conjugate pair", "tags": ["tier_qd", "real"]},
+        coeffs_list=[c],
+        roots_dd_list=[roots_dd],
+        coeff_encoding=pb.NumericType.FP64,
+        root_encoding=pb.NumericType.MP_DYADIC,
+        is_complex_coeffs=False,
+        coeff_exact_bits=53,
+        oracle_bits=512,
+        exact_nreal=[0],
+        oracle_radii=[np.array([1e-100, 1e-100], dtype=np.float64)],
+        mp_roots_str=[[r_pos, r_neg]],
+    )
+    res = pb.certify_shard(shard, verify_bits=512, workers=1)
+    assert res.passed, f"Certification unexpectedly failed: {res.failures}"
+    assert res.nreal_mismatches == 0
+    assert res.max_vieta_rel_err < 1e-90
+
+
+
 
 
 

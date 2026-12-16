@@ -87,9 +87,11 @@ def _write_shard_via_libmps(
     step_deltas: Sequence[float] | None = None,
     planted_roots_dd: Sequence[np.ndarray] | None = None,
     emit_mp_hex: bool = False,
+    compress: bool = False,
     force: bool = False,
 ) -> Path:
-    out_path = out_dir / f"{dataset_id}.pbench"
+    ext = ".pbench.gz" if compress else ".pbench"
+    out_path = out_dir / f"{dataset_id}{ext}"
     if not force and out_path.exists() and out_path.stat().st_size > 128:
         print(f"Cached    {out_path.name:42s} ({out_path.stat().st_size / 1024:7.1f} KB)")
         return out_path
@@ -1525,6 +1527,279 @@ def gen_v5_graphics_shards(out_dir: Path) -> None:
     )
 
 
+def gen_v7_qd_shards(out_dir: Path, force: bool = False) -> None:
+    """4 certified 512-bit exact-FP64 Quad-Double (Tier 2.5, kappa in [1e16, 1e44]) shards (datasets-v7)."""
+
+    def mignotte_real(deg: int, a: int, k: int = 2, sign: int = -1) -> np.ndarray:
+        """x^deg + sign * (a*x - 1)^k in ascending order (exact integer FP64 coeffs)."""
+        # (a*x - 1)^k via binomial expansion
+        c = np.zeros(deg + 1, dtype=np.float64)
+        c[deg] = 1.0
+        for j in range(k + 1):
+            term = math.comb(k, j) * (a ** j) * ((-1) ** (k - j))
+            c[j] += float(sign * term)
+        return c
+
+    def mignotte_cmplx(deg: int, ar: int, ai: int, k: int = 2) -> np.ndarray:
+        """z^deg - ((ar + i*ai)*z - 1)^k in ascending order (exact integer C64 coeffs)."""
+        c = np.zeros(deg + 1, dtype=np.complex128)
+        c[deg] = 1.0 + 0.0j
+        a = complex(ar, ai)
+        for j in range(k + 1):
+            term = math.comb(k, j) * (a ** j) * ((-1) ** (k - j))
+            c[j] -= term
+        return c
+
+    def exact_frac_to_f64(c_frac: Sequence[Fraction], label: str) -> np.ndarray:
+        arr = np.empty(len(c_frac), dtype=np.float64)
+        for i, v in enumerate(c_frac):
+            fv = float(v)
+            if not math.isfinite(fv) or Fraction.from_float(fv) != v:
+                raise ValueError(f"{label}: coeff[{i}]={v} is not bit-exact in float64")
+            arr[i] = fv
+        return arr
+
+    def poly_from_cpx_dyadic(roots: Sequence[Tuple[Fraction, Fraction]], label: str) -> np.ndarray:
+        """Exact Gaussian-rational expansion verified bit-exact in complex128."""
+        c: List[Tuple[Fraction, Fraction]] = [(Fraction(1), Fraction(0))]
+        for rr, ri in roots:
+            nxt: List[Tuple[Fraction, Fraction]] = [(Fraction(0), Fraction(0))] * (len(c) + 1)
+            for i, (vr, vi) in enumerate(c):
+                # -r * v
+                pr = -(vr * rr - vi * ri)
+                pi = -(vr * ri + vi * rr)
+                nxt[i] = (nxt[i][0] + pr, nxt[i][1] + pi)
+                nxt[i + 1] = (nxt[i + 1][0] + vr, nxt[i + 1][1] + vi)
+            c = nxt
+        arr = np.empty(len(c), dtype=np.complex128)
+        for i, (vr, vi) in enumerate(c):
+            fr, fi = float(vr), float(vi)
+            if not (math.isfinite(fr) and math.isfinite(fi)):
+                raise ValueError(f"{label}: non-finite coeff[{i}]")
+            if Fraction.from_float(fr) != vr or Fraction.from_float(fi) != vi:
+                raise ValueError(f"{label}: coeff[{i}]=({vr}, {vi}) not bit-exact in complex128")
+            arr[i] = complex(fr, fi)
+        return arr
+
+    # 1. poly_qd_high_cond_fp64 (48 real exact-FP64 polys, kappa in [1e16, 1e44])
+    hc_cases: List[Tuple[str, np.ndarray]] = []
+    for d in (16, 18, 20, 22, 24, 26, 28, 30, 32):
+        hc_cases.append((f"mignotte_k2_d{d}_a100", mignotte_real(d, 100, k=2, sign=-1)))
+    for d in (14, 16, 18, 20, 22):
+        hc_cases.append((f"mignotte_k2_d{d}_a500", mignotte_real(d, 500, k=2, sign=-1)))
+    for d in (14, 16, 18, 20):
+        hc_cases.append((f"mignotte_k2_d{d}_a1000", mignotte_real(d, 1000, k=2, sign=-1)))
+    for d in (16, 20, 24, 28, 32):
+        hc_cases.append((f"mignotte_cmplxpair_d{d}_a100", mignotte_real(d, 100, k=2, sign=+1)))
+    for d in (14, 16, 18, 20, 22):
+        hc_cases.append((f"mignotte_cmplxpair_d{d}_a1000", mignotte_real(d, 1000, k=2, sign=+1)))
+    for d in (12, 15, 18, 21, 24):
+        hc_cases.append((f"mignotte_k3_d{d}_a50", mignotte_real(d, 50, k=3, sign=-1)))
+    for d in (12, 15, 18, 21, 24):
+        hc_cases.append((f"mignotte_k3_d{d}_a100", mignotte_real(d, 100, k=3, sign=-1)))
+    for d in (12, 16, 20):
+        hc_cases.append((f"mignotte_k4_d{d}_a20", mignotte_real(d, 20, k=4, sign=-1)))
+    for d in (12, 16, 20):
+        hc_cases.append((f"mignotte_k4_d{d}_a50", mignotte_real(d, 50, k=4, sign=-1)))
+    for w_deg in (18, 19, 20):
+        c_w = _poly_from_frac_roots_exact([Fraction(k) for k in range(1, w_deg + 1)])
+        hc_cases.append((f"wilkinson_fp64_w{w_deg}", np.array([float(v) for v in c_w], dtype=np.float64)))
+    c_ws = _poly_from_frac_roots_exact([Fraction(30 + k) for k in range(1, 13)])
+    hc_cases.append(("wilkinson_shifted_w12_p30", np.array([float(v) for v in c_ws], dtype=np.float64)))
+    assert len(hc_cases) == 48
+
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="poly_qd_high_cond_fp64",
+        coeffs_list=[c for _, c in hc_cases],
+        kind="R64",
+        bits=512,
+        case_names=[nm for nm, _ in hc_cases],
+        emit_mp_hex=True,
+        force=force,
+        meta={
+            "summary": "48 real exact-FP64 ill-conditioned polynomials (kappa in [1e16, 1e44]): Mignotte k=2/3/4 real & conjugate pairs, Wilkinson W18-W20, and shifted Wilkinson — defeating DD-106 and certifying in QD-212.",
+            "math_family": "qd212_high_condition_real",
+            "failure_modes_targeted": ["dd106_floor_exceeded", "ultra_tight_pair", "ultra_tight_triple_quad", "high_condition_fp64"],
+            "domain_tags": ["tier_qd", "high_cond", "mignotte", "wilkinson"],
+            "tags": ["tier_qd", "general_poly", "certified", "real", "high_cond", "mandatory"],
+            "multiplicity_max": 1,
+            "recommended_for": ["pr_gate", "targeted_debug", "pareto_bench"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+    # 2. poly_qd_exact_multiplicity_fp64 (24 real exact-FP64 polys, exact m=4..8)
+    F = Fraction
+    em_specs: List[Tuple[str, List[Fraction]]] = [
+        ("mult4_pure_1p5", _poly_from_frac_roots_exact([F(3, 2)] * 4)),
+        ("mult4_pure_m2p5", _poly_from_frac_roots_exact([F(-5, 2)] * 4)),
+        ("mult5_pure_1p25", _poly_from_frac_roots_exact([F(5, 4)] * 5)),
+        ("mult5_pure_m0p75", _poly_from_frac_roots_exact([F(-3, 4)] * 5)),
+        ("mult6_pure_1p25", _poly_from_frac_roots_exact([F(5, 4)] * 6)),
+        ("mult6_pure_m1p5", _poly_from_frac_roots_exact([F(-3, 2)] * 6)),
+        ("mult7_pure_0p5", _poly_from_frac_roots_exact([F(1, 2)] * 7)),
+        ("mult7_pure_1p0", _poly_from_frac_roots_exact([F(1)] * 7)),
+        ("mult8_pure_0p5", _poly_from_frac_roots_exact([F(1, 2)] * 8)),
+        ("mult8_pure_1p0", _poly_from_frac_roots_exact([F(1)] * 8)),
+        ("mult4_mixed_simple", _poly_from_frac_roots_exact([F(3, 2)] * 4 + [F(-2), F(3)])),
+        ("mult5_mixed_cmplx", _poly_from_complex_frac_pairs_exact([F(5, 4)] * 5, [(F(0), F(1))])),
+        ("mult6_mixed_simple", _poly_from_frac_roots_exact([F(1)] * 6 + [F(-2), F(4)])),
+        ("mult7_mixed_cmplx", _poly_from_complex_frac_pairs_exact([F(1, 2)] * 7, [(F(0), F(2))])),
+        ("mult8_mixed_simple", _poly_from_frac_roots_exact([F(1)] * 8 + [F(-3), F(2)])),
+        ("mult4_4_twin", _poly_from_frac_roots_exact([F(2)] * 4 + [F(-3, 2)] * 4)),
+        ("mult5_5_twin", _poly_from_frac_roots_exact([F(1)] * 5 + [F(-1)] * 5)),
+        ("mult6_4_twin", _poly_from_frac_roots_exact([F(1)] * 6 + [F(-2)] * 4)),
+        ("mult4_conj_1pi", _poly_from_complex_frac_pairs_exact([], [(F(1), F(1))] * 4)),
+        ("mult4_conj_m0p5_0p5i", _poly_from_complex_frac_pairs_exact([], [(F(-1, 2), F(1, 2))] * 4)),
+        ("mult5_conj_1_0p5i", _poly_from_complex_frac_pairs_exact([], [(F(1), F(1, 2))] * 5)),
+        ("mult6_conj_0_1i", _poly_from_complex_frac_pairs_exact([], [(F(0), F(1))] * 6)),
+        ("mult4_conj_plus_mult4_real", _poly_from_complex_frac_pairs_exact([F(-2)] * 4, [(F(1), F(1))] * 4)),
+        ("mult4_conj_plus_mult2_real", _poly_from_complex_frac_pairs_exact([F(1)] * 2, [(F(-1), F(2))] * 4)),
+    ]
+    assert len(em_specs) == 24
+    em_coeffs = [exact_frac_to_f64(cf, nm) for nm, cf in em_specs]
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="poly_qd_exact_multiplicity_fp64",
+        coeffs_list=em_coeffs,
+        kind="R64",
+        bits=512,
+        case_names=[nm for nm, _ in em_specs],
+        emit_mp_hex=True,
+        force=force,
+        meta={
+            "summary": "24 real bit-exact FP64 polynomials with exact algebraic multiplicities m=4..8 (pure, mixed with simple roots, twin high-multiplicity, and complex-conjugate high-multiplicity).",
+            "math_family": "qd212_exact_multiplicity_real",
+            "failure_modes_targeted": ["exact_multiplicity_m4_to_m8", "puiseux_radius_tightening", "no_false_isolation"],
+            "domain_tags": ["tier_qd", "multiplicity", "cluster"],
+            "tags": ["tier_qd", "general_poly", "certified", "real", "multiplicity", "mandatory"],
+            "multiplicity_max": 8,
+            "recommended_for": ["pr_gate", "targeted_debug", "pareto_bench"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+    # 3. poly_qd_cmplx_clusters_fp64 (24 complex exact-FP64 polys, off-origin clusters + 2^+/-120..160 scaling)
+    cc_cases: List[Tuple[str, np.ndarray]] = []
+    for (ar, ai, tag) in ((80, 60, "80_60i"), (100, 100, "100_100i"), (600, 800, "600_800i")):
+        for d in (16, 20, 24):
+            cc_cases.append((f"cmplx_mignotte_k2_d{d}_{tag}", mignotte_cmplx(d, ar, ai, k=2)))
+    for d in (12, 15, 18):
+        cc_cases.append((f"cmplx_mignotte_k3_d{d}_60_80i", mignotte_cmplx(d, 60, 80, k=3)))
+    # 6 exact dyadic off-origin complex multiplicities
+    cc_dyadic_specs: List[Tuple[str, List[Tuple[Fraction, Fraction]]]] = [
+        ("cmplx_mult4_1_2i", [(F(1), F(2))] * 4),
+        ("cmplx_mult5_m1p5_0p5i", [(F(-3, 2), F(1, 2))] * 5),
+        ("cmplx_mult6_0p5_m1p25i", [(F(1, 2), F(-5, 4))] * 6),
+        ("cmplx_mult4_mixed", [(F(1), F(1))] * 4 + [(F(-2), F(3)), (F(3), F(-1))]),
+        ("cmplx_mult5_mixed", [(F(2), F(-1))] * 5 + [(F(-1), F(-2)), (F(0), F(1, 2))]),
+        ("cmplx_mult4_4_twin", [(F(1), F(1, 2))] * 4 + [(F(-1), F(-1, 2))] * 4),
+    ]
+    for nm, rts in cc_dyadic_specs:
+        cc_cases.append((nm, poly_from_cpx_dyadic(rts, nm)))
+    # 6 extreme power-of-2 scaled complex polynomials (testing bit-exact ldexp rescaling)
+    for exp_s, tag in ((120, "p120"), (-120, "m120"), (160, "p160"), (-160, "m160")):
+        sf = F(1 << exp_s) if exp_s >= 0 else F(1, 1 << (-exp_s))
+        cc_cases.append((f"cmplx_scale_{tag}_mult4", poly_from_cpx_dyadic([(sf, sf)] * 4, f"scale_{tag}")))
+    for exp_s, tag in ((30, "p30"), (-30, "m30")):
+        # z^16 - s^16 * ((100 + 100i)*(z/s) - 1)^2 = z^16 - s^14*(20000i)*z^2 + s^15*(200+200i)*z - s^16
+        c = np.zeros(17, dtype=np.complex128)
+        c[16] = 1.0 + 0.0j
+        c[2] = complex(0.0, -math.ldexp(20000.0, 14 * exp_s))
+        c[1] = complex(math.ldexp(200.0, 15 * exp_s), math.ldexp(200.0, 15 * exp_s))
+        c[0] = complex(-math.ldexp(1.0, 16 * exp_s), 0.0)
+        cc_cases.append((f"cmplx_scale_{tag}_mignotte_d16", c))
+    assert len(cc_cases) == 24
+
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="poly_qd_cmplx_clusters_fp64",
+        coeffs_list=[c for _, c in cc_cases],
+        kind="C64",
+        bits=512,
+        case_names=[nm for nm, _ in cc_cases],
+        emit_mp_hex=True,
+        force=force,
+        meta={
+            "summary": "24 complex exact-FP64 ill-conditioned & clustered polynomials: complex Mignotte k=2/3, off-origin exact multiplicities m=4..6, and extreme power-of-2 scaled clusters (2^+/-120..160).",
+            "math_family": "qd212_complex_clusters",
+            "failure_modes_targeted": ["complex_high_cond", "off_origin_cmplx_multiplicity", "qd_subnormal_rescaling"],
+            "domain_tags": ["tier_qd", "complex", "high_cond", "extreme_scale"],
+            "tags": ["tier_qd", "general_poly", "certified", "complex", "high_cond", "mandatory"],
+            "multiplicity_max": 6,
+            "recommended_for": ["pr_gate", "targeted_debug", "pareto_bench"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+    # 4. poly_qd_mixed_batch_stress.pbench.gz (2,048 deg-16 real polys: 98% easy / 1.5% DD-106 / 0.5% QD-212)
+    rng = np.random.default_rng(70704)
+    n_total = 2048
+    n_qd = 10
+    n_dd = 31
+    n_easy = n_total - n_dd - n_qd
+    mix_polys: List[np.ndarray] = []
+
+    # 2,007 easy well-conditioned degree-16 real polynomials (8 conjugate pairs on separated radii)
+    for _ in range(n_easy):
+        radii = rng.uniform(0.4, 2.5, size=8)
+        angles = np.linspace(0.15, math.pi - 0.15, 8) + rng.uniform(-0.08, 0.08, size=8)
+        rts: List[complex] = []
+        for r, ang in zip(radii, angles):
+            z = complex(float(r * math.cos(ang)), float(r * math.sin(ang)))
+            rts.append(z)
+            rts.append(z.conjugate())
+        mix_polys.append(_poly_from_roots_f64(rts, real_coeffs=True))
+
+    # 31 DD-106 tier degree-16 polynomials (Mignotte a=10..30 + W16)
+    dd_as = [10, 12, 14, 15, 16, 18, 20, 22, 24, 25, 28, 30]
+    for i in range(n_dd):
+        if i % 5 == 0:
+            c_w16 = _poly_from_frac_roots_exact([Fraction(k) for k in range(1, 17)])
+            arr = np.array([float(v) for v in c_w16], dtype=np.float64)
+            arr[0] *= 1.0 + 1e-6 * (i + 1)
+            mix_polys.append(arr)
+        else:
+            a_val = dd_as[i % len(dd_as)]
+            sgn = -1 if (i % 2 == 0) else +1
+            mix_polys.append(mignotte_real(16, a_val, k=2, sign=sgn))
+
+    # 10 QD-212 tier degree-16 polynomials (kappa in [1e22, 1e34], failing DD-106 and certifying in QD-212)
+    qd_specs = [
+        (1000, 2, -1), (1500, 2, -1), (2000, 2, -1), (3000, 2, -1),
+        (1000, 2, +1), (1500, 2, +1), (2000, 2, +1), (3000, 2, +1),
+        (100, 3, -1), (200, 3, -1),
+    ]
+    for a_val, k_val, sgn in qd_specs:
+        mix_polys.append(mignotte_real(16, a_val, k=k_val, sign=sgn))
+
+    assert len(mix_polys) == n_total
+    perm = rng.permutation(n_total)
+    mix_polys = [mix_polys[int(k)] for k in perm]
+
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="poly_qd_mixed_batch_stress",
+        coeffs_list=mix_polys,
+        kind="R64",
+        bits=512,
+        emit_mp_hex=True,
+        compress=True,
+        force=force,
+        meta={
+            "summary": "2,048 degree-16 real exact-FP64 mixed-batch stress shard (98.0% easy FP64 / 1.5% DD-106 / 0.5% QD-212) verifying selective escalation and low amortized batch latency.",
+            "math_family": "qd212_mixed_batch_stress",
+            "failure_modes_targeted": ["selective_escalation", "amortized_throughput", "mixed_tier_certification"],
+            "domain_tags": ["tier_qd", "mixed_batch", "throughput"],
+            "tags": ["tier_qd", "general_poly", "certified", "real", "mixed_batch"],
+            "multiplicity_max": 1,
+            "recommended_for": ["pr_gate", "pareto_bench"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", default=str(REPO_ROOT / "datasets_out"))
@@ -1533,6 +1808,7 @@ def main() -> int:
     ap.add_argument("--n-complex", type=int, default=2000)
     ap.add_argument("--rebuild-aurentz", action="store_true")
     ap.add_argument("--only-vp-clusters", action="store_true")
+    ap.add_argument("--only-v7-qd", action="store_true")
     args = ap.parse_args()
 
     out = Path(args.out_dir)
@@ -1540,6 +1816,10 @@ def main() -> int:
     if args.only_vp_clusters:
         gen_vp_clusters_mp(out, force=True)
         print(f"\nGenerated poly_vp_clusters_mp.pbench in {out}")
+        return 0
+    if args.only_v7_qd:
+        gen_v7_qd_shards(out, force=True)
+        print(f"\nGenerated 4 datasets-v7 QD-212 shards in {out}")
         return 0
     gen_toms_table1_26(out)
     gen_quartic_extreme_and_regressions(out)
@@ -1552,7 +1832,8 @@ def main() -> int:
     gen_v3_gap_and_industry_shards(out, n_cmplx_nb=args.n_complex)
     gen_v4_soak_shards(out)
     gen_v5_graphics_shards(out)
-    print(f"\nAll 52 public shards generated successfully in {out}")
+    gen_v7_qd_shards(out, force=args.rebuild_aurentz)
+    print(f"\nAll 56 public shards generated successfully in {out}")
     return 0
 
 
