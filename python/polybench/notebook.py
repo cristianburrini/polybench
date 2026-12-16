@@ -1523,6 +1523,12 @@ def render_issue_report_html(
             open_attr = " open"
             first_repro_opened = True
 
+        desc_html = (
+            f"<p style='margin:0 0 10px 0;font-size:0.86rem;color:#334155;'>"
+            f"{html.escape(iss.description)}</p>"
+            if iss.description
+            else ""
+        )
         issue_panels.append(
             f"<details id='{panel_id}' class='pb-issue-panel'{open_attr} "
             "style='background:#fff;border:1px solid #94a3b8;border-radius:10px;margin-top:14px;overflow:hidden;'>"
@@ -1534,7 +1540,7 @@ def render_issue_report_html(
             "<span class='pb-no-print' style='color:#1d4ed8;font-size:0.80rem;font-weight:600;'>Click to toggle issue ▾</span>"
             "</summary>"
             "<div style='padding:12px 14px;background:#fff;'>"
-            f"{('<p style=\"margin:0 0 10px 0;font-size:0.86rem;color:#334155;\">' + html.escape(iss.description) + '</p>') if iss.description else ''}"
+            f"{desc_html}"
             f"{inner_dash}"
             f"{analysis_block}"
             "</div></details>"
