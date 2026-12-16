@@ -97,16 +97,85 @@ def split_dd(val: float) -> Tuple[float, float]:
     return (float(val), 0.0)
 
 
+def _two_sum_dd(a: float, b: float) -> Tuple[float, float]:
+    s = a + b
+    v = s - a
+    e = (a - (s - v)) + (b - v)
+    return (s, e)
+
+
+def _parse_hexfloat_to_dd(s: str) -> Tuple[float, float]:
+    """Parse C99 hex-float into 106-bit (hi, lo) DD pair (100% parity with C++ parse_hexfloat_to_dd)."""
+    hi = float.fromhex(s)
+    if not math.isfinite(hi):
+        return (hi, 0.0)
+    neg = False
+    i = 0
+    if s and s[0] in "+-":
+        neg = s[0] == "-"
+        i = 1
+    i += 2  # skip "0x" / "0X"
+    p_idx = s.find("p", i)
+    if p_idx < 0:
+        p_idx = s.find("P", i)
+    mant = s[i:p_idx] if p_idx >= 0 else s[i:]
+    exp2 = int(s[p_idx + 1 :]) if p_idx >= 0 else 0
+    if "." in mant:
+        int_p, frac_p = mant.split(".", 1)
+    else:
+        int_p, frac_p = mant, ""
+    digits = int_p + frac_p
+    first_nz = 0
+    while first_nz < len(digits) and digits[first_nz] == "0":
+        first_nz += 1
+    if first_nz == len(digits):
+        return (0.0, 0.0)
+    # Keep 34 hex nibbles (136 bits) from first nonzero nibble -> exact 106-bit DD rounding
+    sub = digits[first_nz : first_nz + 34]
+    m = int(sub, 16)
+    if neg:
+        m = -m
+    e = exp2 + 4 * (len(int_p) - first_nz - len(sub))
+    if hi == 0.0:
+        k = max(0, m.bit_length() - 64)
+        return (0.0, math.ldexp(float(m >> k), e + k))
+    f_hi, e_hi = math.frexp(hi)
+    m_hi = int(round(f_hi * (1 << 53)))
+    e_hi -= 53
+    e_min = min(e, e_hi)
+    diff = (m << (e - e_min)) - (m_hi << (e_hi - e_min))
+    if diff == 0:
+        return (hi, 0.0)
+    k = max(0, diff.bit_length() - 64)
+    lo = math.ldexp(float(diff >> k), e_min + k)
+    return _two_sum_dd(hi, lo)
+
+
 def parse_mp_scalar_to_dd(s: str) -> Tuple[float, float]:
     s = s.strip()
-    if "/" in s:
-        num, den = s.split("/", 1)
-        val = int(num) / int(den)
-        return (float(val), 0.0)
     if s.startswith(("0x", "+0x", "-0x", "0X", "+0X", "-0X")):
-        hi = float.fromhex(s)
+        return _parse_hexfloat_to_dd(s)
+    if "/" in s:
+        from fractions import Fraction
+
+        num, den = s.split("/", 1)
+        frac = Fraction(int(num), int(den))
+        hi = float(frac)
+        if not math.isfinite(hi):
+            return (hi, 0.0)
+        lo = float(frac - Fraction.from_float(hi))
+        return _two_sum_dd(hi, lo)
+    hi = float(s)
+    if not math.isfinite(hi):
         return (hi, 0.0)
-    return (float(s), 0.0)
+    try:
+        from fractions import Fraction
+
+        frac = Fraction(s)
+        lo = float(frac - Fraction.from_float(hi))
+        return _two_sum_dd(hi, lo)
+    except (ValueError, OverflowError):
+        return (hi, 0.0)
 
 
 def parse_mp_complex_to_dd(s: str) -> Tuple[float, float, float, float]:

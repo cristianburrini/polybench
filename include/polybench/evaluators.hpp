@@ -509,11 +509,21 @@ public:
             } else {
                 ++mismatches;
                 // Check if this polynomial sits on a singular multiple-root real/complex bifurcation
+                // (kappa > 1e8 or a conjugate pair inside the FP64 backward-stability bifurcation disk).
                 bool singular_bifurcation = false;
-                if (!ds.oracle_kappa.empty()) {
-                    std::size_t r0 = ds.poly_root_index[i], r1 = ds.poly_root_index[i + 1];
-                    for (std::size_t r = r0; r < r1; ++r) {
-                        if (ds.oracle_kappa[r] > 1e8) { singular_bifurcation = true; break; }
+                constexpr double eps_f64 = 2.220446049250313e-16;
+                std::size_t r0 = ds.poly_root_index[i], r1 = ds.poly_root_index[i + 1];
+                for (std::size_t r = r0; r < r1; ++r) {
+                    double k = ds.oracle_kappa.empty() ? 1.0 : std::max(1.0, ds.oracle_kappa[r]);
+                    if (k > 1e8) {
+                        singular_bifurcation = true;
+                        break;
+                    }
+                    double im = std::fabs(ds.oracle_roots_dd[r].im());
+                    double mag = std::max(1.0, dd_abs(ds.oracle_roots_dd[r]));
+                    if (im > 0.0 && im <= 100.0 * k * eps_f64 * mag) {
+                        singular_bifurcation = true;
+                        break;
                     }
                 }
                 if (!singular_bifurcation) {

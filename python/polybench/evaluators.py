@@ -402,9 +402,19 @@ class RealRootEvaluator(IEvaluator):
             else:
                 mismatches += 1
                 singular_bifurcation = False
-                if ds.oracle_kappa is not None:
-                    if any(float(ds.oracle_kappa[r]) > 1e8 for r in range(r0, r1)):
+                eps_f64 = 2.220446049250313e-16
+                ref = ds.oracle_roots_dd[r0:r1]
+                for k_idx in range(r1 - r0):
+                    kap = max(1.0, float(ds.oracle_kappa[r0 + k_idx])) if ds.oracle_kappa is not None else 1.0
+                    if kap > 1e8:
                         singular_bifurcation = True
+                        break
+                    re = float(ref[k_idx, 0] + ref[k_idx, 1])
+                    im = abs(float(ref[k_idx, 2] + ref[k_idx, 3]))
+                    mag = max(1.0, math.hypot(re, im))
+                    if im > 0.0 and im <= 100.0 * kap * eps_f64 * mag:
+                        singular_bifurcation = True
+                        break
                 if not singular_bifurcation:
                     well_cond_mismatches += 1
                     _add_failure(failures, ds, i, self.name, f"nreal mismatch: got {got}, expected {exp}")

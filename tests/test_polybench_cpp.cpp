@@ -649,6 +649,82 @@ static void test_streaming_and_procedural_soak_and_exclude_tags() {
     std::filesystem::remove_all(tmp_dir);
 }
 
+static void test_real_root_evaluator_fp64_bifurcation() {
+    LoadedDataset ds;
+    ds.header.dataset_kind = DatasetKind::INDEPENDENT;
+    ds.header.coeff_encoding = NumericType::FP64;
+    ds.header.root_encoding = NumericType::DD106;
+    ds.header.coeff_exact_bits = 53;
+    ds.header.oracle_bits = 256;
+    ds.header.flags = FLAG_UNIFORM_STEPS | FLAG_HAS_EXACT_NREAL | FLAG_HAS_KAPPA | FLAG_HAS_CASE_NAMES;
+    ds.header.uniform_steps = 1;
+    ds.header.degree_min = 2;
+    ds.header.degree_max = 2;
+    ds.meta.dataset_id = "bifurc_cpp";
+    ds.lane_offsets.push_back(0);
+    ds.poly_root_index.push_back(0);
+    ds.poly_coeff_index.push_back(0);
+
+    // Poly 0: near-real conjugate pair (im = 1.94e-10, kappa = 7.17e7 -> kappa * eps = 1.59e-8 >> |im|)
+    // Poly 1: well-conditioned conjugate pair (im = 1e-2, kappa = 5.0 -> kappa * eps = 1.1e-15 << |im|)
+    const double ims[2] = {1.94e-10, 1.0e-2};
+    const double kps[2] = {7.17e7, 5.0};
+    for (int i = 0; i < 2; ++i) {
+        PolyRecord rec;
+        rec.degree = 2;
+        rec.exact_nreal = 0;
+        rec.coeff_byte_offset = ds.raw_coeffs.size();
+        double cs[3] = {1.0, -2.0, 1.0};
+        for (double c : cs) {
+            ds.coeffs_real_f64.push_back(c);
+            ds.coeffs_real_f32.push_back(static_cast<float>(c));
+            std::uint8_t b[8];
+            put_f64_le(b, c);
+            ds.raw_coeffs.insert(ds.raw_coeffs.end(), b, b + 8);
+        }
+        rec.coeff_hash = compute_coeff_hash(2, false, NumericType::FP64,
+            ds.raw_coeffs.data() + static_cast<std::size_t>(rec.coeff_byte_offset), 24);
+        rec.root_byte_offset = ds.raw_roots.size();
+        ds.oracle_roots_dd.push_back({1.0, 0.0, ims[i], 0.0});
+        ds.oracle_roots_dd.push_back({1.0, 0.0, -ims[i], 0.0});
+        ds.oracle_kappa.push_back(kps[i]);
+        ds.oracle_kappa.push_back(kps[i]);
+        ds.records.push_back(rec);
+        ds.local_ids.push_back("b" + std::to_string(i));
+        ds.case_ids.push_back("bifurc_cpp/b" + std::to_string(i));
+        ds.poly_coeff_index.push_back(ds.coeffs_real_f64.size());
+        ds.poly_root_index.push_back(ds.oracle_roots_dd.size());
+        ds.lane_offsets.push_back(static_cast<std::uint32_t>(i + 1));
+    }
+    ds.header.num_polys = 2;
+    ds.header.num_lanes = 2;
+    ds.header.total_coeffs = ds.coeffs_real_f64.size();
+    ds.header.total_roots = ds.oracle_roots_dd.size();
+
+    MultiLaneRequest req;
+    req.degree = 2;
+    req.num_lanes = 2;
+    req.uniform_steps = 1;
+    req.num_polys = 2;
+    req.degrees = {2, 2};
+    req.lane_offsets = ds.lane_offsets;
+    req.mode = EvalMode::REAL_ONLY;
+
+    MultiLaneResponse resp;
+    resp.allocate_for(req);
+    resp.has_nreal = true;
+    resp.nreal = {2, 2};
+
+    RealRootEvaluator ev;
+    DatasetMetrics out;
+    out.dataset_id = ds.meta.dataset_id;
+    FailureCollector fails;
+    ev.evaluate_dataset(ds, resp, TimingStats{}, out, fails);
+    CHECK(out.scalars.at("nreal_mismatch_count") == 2.0);
+    CHECK(out.scalars.at("nreal_well_cond_mismatches") == 1.0);
+    CHECK(fails.items.size() == 1 && fails.items[0].poly_index == 1);
+}
+
 int main(int argc, char** argv) {
     // Optional cross-language interop CLI mode: test_polybench_cpp --verify-file <path>
     if (argc == 3 && std::string(argv[1]) == "--verify-file") {
@@ -669,6 +745,7 @@ int main(int argc, char** argv) {
     test_interval_and_first_root_evaluators();
     test_gzip_decompressor_and_corruption();
     test_streaming_and_procedural_soak_and_exclude_tags();
+    test_real_root_evaluator_fp64_bifurcation();
 
     std::cout << "polybench C++17 tests: " << g_pass << " passed, " << g_fail << " failed.\n";
     return g_fail == 0 ? 0 : 1;

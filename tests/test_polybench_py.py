@@ -1353,6 +1353,94 @@ def test_certify_mp_dyadic_ultra_tight_conjugate_pair(tmp_path: Path):
     assert res.max_vieta_rel_err < 1e-90
 
 
+def test_parse_mp_scalar_to_dd_preserves_106bits_and_cert_soundness():
+    """Regression: parse_mp_scalar_to_dd must preserve both hi and lo limbs (106-bit DD)
+    for C99 hexfloats, rationals, and decimals so CertificationSoundnessEvaluator matches C++."""
+    from fractions import Fraction
+    import math
+    from polybench.format import parse_mp_scalar_to_dd
+
+    # pi hexfloat (first 128+ bits) — exact value differs from float(pi) by ~1.2246e-16
+    pi_hex = "0x1.921fb54442d18469898cc51701b839a252049c1114cf98e8p+1"
+    hi, lo = parse_mp_scalar_to_dd(pi_hex)
+    assert hi == math.pi
+    assert abs(lo - 1.2246467991473532e-16) < 1e-30
+
+    # Negative hexfloat with sub-ULP perturbation (as in MP_DYADIC Mignotte shards)
+    frac_hex = "8f5c28f5c28f49b697f0bd18817c3d1434b63a778acebd96"
+    s_neg = f"-0x2.{frac_hex}p-8"
+    nhi, nlo = parse_mp_scalar_to_dd(s_neg)
+    assert abs(nhi - (-0.01)) <= 1e-17
+    assert nlo != 0.0
+    # Verify (nhi + nlo) matches exact Fraction to < 1e-32
+    exact_neg = -Fraction(int("2" + frac_hex, 16), 1 << (8 + 4 * len(frac_hex)))
+    dd_err = abs((Fraction.from_float(nhi) + Fraction.from_float(nlo)) - exact_neg)
+    assert float(dd_err) < 1e-32
+
+    # Rational 1/3 -> hi + lo must be accurate to < 1e-31
+    rhi, rlo = parse_mp_scalar_to_dd("1/3")
+    assert rlo != 0.0
+    assert abs(float(Fraction.from_float(rhi) + Fraction.from_float(rlo) - Fraction(1, 3))) < 1e-31
+
+    # CertificationSoundnessEvaluator: solver root sits 1 ULP below hi, true oracle root is
+    # hi + (-0.45 ULP), so true distance is 0.55 ULP <= disk radius 0.70 ULP.
+    # Dropping lo makes dist = 1.0 ULP > 0.70 ULP -> false certification!
+    z_solver = math.nextafter(1.0, 0.0)  # 1.0 - 1.1102230246251565e-16
+    # Construct hexfloat = 1.0 - 0.45 * 2^-53 = 0x1.fffffffffffff8cp-1? Easier: 1.0 - 0.5 ULP + 2^-58
+    # 1.0 - 2^-54 = 1.0 - 5.5511e-17: hi rounds to 1.0 (ties to even), lo = -5.5511e-17 -> dist to z_solver = 5.5511e-17
+    # Use 1.0 - 0.4375 * 2^-53 = 0x1.fffffffffffff9p-1 (rounds to 1.0, lo = -4.857e-17)
+    r_hex = "0x1.fffffffffffff9p-1"
+    rhi_c, rlo_c = parse_mp_scalar_to_dd(r_hex)
+    assert rhi_c == 1.0 and rlo_c < -4.0e-17
+    dist_true = pb.evaluators._dd_dist(np.array([rhi_c, rlo_c, 0.0, 0.0]), complex(z_solver, 0.0))
+    assert dist_true < 7.0e-17
+
+
+def test_real_root_evaluator_fp64_bifurcation_neighborhood():
+    """Regression: RealRootEvaluator must treat conjugate pairs inside the FP64
+    backward-stability bifurcation neighborhood (|Im(z)| <= 100 * kappa * eps_f64 * max(1, |z|))
+    as singular bifurcations, while still catching well-conditioned nreal mismatches."""
+    # Poly 0: near-real conjugate pair (im = 1.94e-10, kappa = 7.17e7 -> kappa * eps = 1.59e-8 >> |im|)
+    # Poly 1: well-conditioned conjugate pair (im = 1e-2, kappa = 5.0 -> kappa * eps = 1.1e-15 << |im|)
+    coeffs = [
+        np.array([0.01, -0.2, 1.0], dtype=np.float64),
+        np.array([1.0001, -2.0, 1.0], dtype=np.float64),
+    ]
+    roots_dd = [
+        np.array([[0.1, 0.0, 1.94e-10, 0.0], [0.1, 0.0, -1.94e-10, 0.0]], dtype=np.float64),
+        np.array([[1.0, 0.0, 1.0e-2, 0.0], [1.0, 0.0, -1.0e-2, 0.0]], dtype=np.float64),
+    ]
+    kappas = [
+        np.array([7.17e7, 7.17e7], dtype=np.float64),
+        np.array([5.0, 5.0], dtype=np.float64),
+    ]
+    blob = pb.write_pbench_bytes(
+        dataset_id="bifurc_test",
+        meta={"summary": "Bifurcation test", "tags": ["real"]},
+        coeffs_list=coeffs,
+        roots_dd_list=roots_dd,
+        exact_nreal=[0, 0],
+        oracle_kappa=kappas,
+    )
+    ds = pb.read_pbench_bytes(blob)
+    req = pb.MultiLaneRequest(ds, mode=pb.EvalMode.REAL_ONLY)
+    resp = pb.MultiLaneResponse(req)
+    # Solver misclassifies BOTH as having 2 real roots
+    resp.nreal = np.array([2, 2], dtype=np.int32)
+    resp.roots[0] = np.array([0.1, 0.1], dtype=np.complex128)
+    resp.roots[1] = np.array([1.0, 1.0], dtype=np.complex128)
+
+    ev = pb.RealRootEvaluator()
+    out = pb.DatasetMetrics(dataset_id=ds.dataset_id)
+    fails = []
+    ev.evaluate_dataset(ds, resp, pb.TimingStats(), out, fails)
+    assert out.scalars["nreal_mismatch_count"] == 2.0
+    # Poly 0 is inside the FP64 bifurcation neighborhood (excused), Poly 1 is well-conditioned (caught!)
+    assert out.scalars["nreal_well_cond_mismatches"] == 1.0
+    assert len(fails) == 1 and fails[0].poly_index == 1
+
+
+
 
 
 
