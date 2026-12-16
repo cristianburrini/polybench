@@ -708,6 +708,7 @@ static void test_real_root_evaluator_fp64_bifurcation() {
     req.num_polys = 2;
     req.degrees = {2, 2};
     req.lane_offsets = ds.lane_offsets;
+    req.root_offsets = {0, 2, 4};
     req.mode = EvalMode::REAL_ONLY;
 
     MultiLaneResponse resp;
@@ -723,6 +724,74 @@ static void test_real_root_evaluator_fp64_bifurcation() {
     CHECK(out.scalars.at("nreal_mismatch_count") == 2.0);
     CHECK(out.scalars.at("nreal_well_cond_mismatches") == 1.0);
     CHECK(fails.items.size() == 1 && fails.items[0].poly_index == 1);
+}
+
+static void test_cert_soundness_dd106_quantization_for_qd212() {
+    LoadedDataset ds;
+    ds.header.dataset_kind = DatasetKind::INDEPENDENT;
+    ds.header.coeff_encoding = NumericType::FP64;
+    ds.header.root_encoding = NumericType::DD106;
+    ds.header.coeff_exact_bits = 53;
+    ds.header.oracle_bits = 256;
+    ds.header.flags = FLAG_UNIFORM_STEPS | FLAG_HAS_ORACLE_RADII | FLAG_HAS_CASE_NAMES;
+    ds.header.uniform_steps = 1;
+    ds.header.degree_min = 2;
+    ds.header.degree_max = 2;
+    ds.meta.dataset_id = "qd_exact_dyadic_cpp";
+    ds.lane_offsets = {0, 1};
+    ds.poly_coeff_index = {0, 3};
+    ds.poly_root_index = {0, 2};
+
+    PolyRecord rec;
+    rec.degree = 2;
+    rec.exact_nreal = 0;
+    ds.records.push_back(rec);
+    ds.local_ids.push_back("c0");
+    ds.case_ids.push_back("qd_exact_dyadic_cpp/c0");
+    ds.coeffs_real_f64 = {0.0625, 0.0, 1.0};
+
+    // Stored DD106 root = 0.25 - 2^-108 (closest DD106 below 0.25)
+    const double im_hi = std::strtod("0x1.fffffffffffffp-3", nullptr);
+    const double im_lo = std::strtod("0x1.fffffffffffffp-56", nullptr);
+    ds.oracle_roots_dd = {{0.0, 0.0, im_hi, im_lo}, {0.0, 0.0, -im_hi, -im_lo}};
+    ds.oracle_radii = {1e-118, 1e-118};
+    ds.header.num_polys = 1;
+    ds.header.num_lanes = 1;
+    ds.header.total_coeffs = 3;
+    ds.header.total_roots = 2;
+
+    MultiLaneRequest req;
+    req.degree = 2;
+    req.num_lanes = 1;
+    req.uniform_steps = 1;
+    req.num_polys = 1;
+    req.degrees = {2};
+    req.lane_offsets = ds.lane_offsets;
+    req.root_offsets = {0, 2};
+
+    MultiLaneResponse resp;
+    resp.allocate_for(req);
+    resp.has_certification = true;
+    resp.roots = {{0.0, 0.25}, {0.0, -0.25}};
+    resp.radii = {3.5e-62, 3.5e-62};
+    resp.cluster_ids = {0, 1};
+    resp.root_status = {RootStatus::ISOLATED, RootStatus::ISOLATED};
+
+    CertificationSoundnessEvaluator ev;
+    DatasetMetrics out;
+    out.dataset_id = ds.meta.dataset_id;
+    FailureCollector fails;
+    ev.evaluate_dataset(ds, resp, TimingStats{}, out, fails);
+    CHECK(out.scalars.at("false_certifications") == 0.0);
+    CHECK(out.scalars.at("rouche_bijection_failures") == 0.0);
+
+    // Genuinely unsound disk (off by 1e-20 with radius 3.5e-62) must still fail
+    resp.roots[0] = {1e-20, 0.25};
+    DatasetMetrics out2;
+    out2.dataset_id = ds.meta.dataset_id;
+    FailureCollector fails2;
+    ev.evaluate_dataset(ds, resp, TimingStats{}, out2, fails2);
+    CHECK(out2.scalars.at("false_certifications") == 1.0);
 }
 
 int main(int argc, char** argv) {
@@ -746,6 +815,7 @@ int main(int argc, char** argv) {
     test_gzip_decompressor_and_corruption();
     test_streaming_and_procedural_soak_and_exclude_tags();
     test_real_root_evaluator_fp64_bifurcation();
+    test_cert_soundness_dd106_quantization_for_qd212();
 
     std::cout << "polybench C++17 tests: " << g_pass << " passed, " << g_fail << " failed.\n";
     return g_fail == 0 ? 0 : 1;

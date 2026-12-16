@@ -883,11 +883,13 @@ public:
                     continue;
                 }
                 double best_dist = std::numeric_limits<double>::infinity();
+                constexpr double kDd106QuantEps = 4.0 * 2.465190328815662e-32; // 4 * 2^-105 (DD106 oracle projection bound)
                 for (std::size_t j = 0; j < D; ++j) {
                     double orad = ds.oracle_radii.empty() ? 0.0 : ds.oracle_radii[r0 + j];
+                    double dd_quant_pad = kDd106QuantEps * dd_abs(ref[j]);
                     double dist = dd_dist(ref[j], z[r]);
                     if (dist < best_dist) best_dist = dist;
-                    if (dist <= rad + orad) {
+                    if (dist <= rad + orad + dd_quant_pad) {
                         adj[u].push_back(static_cast<int>(j));
                     }
                 }

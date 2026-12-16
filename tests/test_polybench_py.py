@@ -1440,6 +1440,45 @@ def test_real_root_evaluator_fp64_bifurcation_neighborhood():
     assert len(fails) == 1 and fails[0].poly_index == 1
 
 
+def test_certification_soundness_dd106_quantization_for_qd212_exact_root():
+    """Regression: when an exact dyadic root (e.g. 0.25) is stored in DD106 as
+    (0.25 - 2^-55, +2^-55 - 2^-108) = 0.25 - 2^-108, a QD-212 solver certifying z=0.25
+    with radius 1e-62 must NOT be flagged as a false certification due to DD106 truncation."""
+    im_hi = float.fromhex("0x1.fffffffffffffp-3")   # 0.25 - 2^-55
+    im_lo = float.fromhex("0x1.fffffffffffffp-56")  # +2^-55 - 2^-108
+    coeffs = [np.array([0.0625, 0.0, 1.0], dtype=np.float64)]  # x^2 + 0.0625 = (x - 0.25i)(x + 0.25i)
+    roots_dd = [np.array([[0.0, 0.0, im_hi, im_lo], [0.0, 0.0, -im_hi, -im_lo]], dtype=np.float64)]
+    blob = pb.write_pbench_bytes(
+        dataset_id="qd_exact_dyadic",
+        meta={"summary": "DD106 quantization test", "tags": ["real"]},
+        coeffs_list=coeffs,
+        roots_dd_list=roots_dd,
+        oracle_radii=[np.array([1e-118, 1e-118], dtype=np.float64)],
+    )
+    ds = pb.read_pbench_bytes(blob)
+    req = pb.MultiLaneRequest(ds)
+    resp = pb.MultiLaneResponse(req)
+    resp.roots[0] = np.array([0.25j, -0.25j], dtype=np.complex128)
+    resp.radii = [np.array([3.5e-62, 3.5e-62], dtype=np.float64)]
+    resp.cluster_ids = [np.array([0, 1], dtype=np.int32)]
+    resp.root_status = [np.array([int(pb.RootStatus.ISOLATED), int(pb.RootStatus.ISOLATED)], dtype=np.uint8)]
+
+    ev = pb.CertificationSoundnessEvaluator()
+    out = pb.DatasetMetrics(dataset_id=ds.dataset_id)
+    fails = []
+    ev.evaluate_dataset(ds, resp, pb.TimingStats(), out, fails)
+    assert out.scalars["false_certifications"] == 0.0
+    assert out.scalars["rouche_bijection_failures"] == 0.0
+
+    # A genuinely bad disk (off by 1e-20 with rad 1e-62) MUST still be caught!
+    resp.roots[0] = np.array([0.25j + 1e-20, -0.25j], dtype=np.complex128)
+    out2 = pb.DatasetMetrics(dataset_id=ds.dataset_id)
+    fails2 = []
+    ev.evaluate_dataset(ds, resp, pb.TimingStats(), out2, fails2)
+    assert out2.scalars["false_certifications"] == 1.0
+
+
+
 
 
 

@@ -660,12 +660,15 @@ class CertificationSoundnessEvaluator(IEvaluator):
                     continue
                 row: List[int] = []
                 best_d = float("inf")
+                dd106_quant_eps = 4.0 * 2.465190328815662e-32  # 4 * 2^-105 (DD106 oracle projection bound)
                 for j in range(d):
                     orad = float(ds.oracle_radii[r0 + j]) if ds.oracle_radii is not None else 0.0
+                    ref_abs = math.hypot(float(ref[j, 0] + ref[j, 1]), float(ref[j, 2] + ref[j, 3]))
+                    dd_quant_pad = dd106_quant_eps * ref_abs
                     dist = _dd_dist(ref[j], complex(z[k]))
                     if dist < best_d:
                         best_d = dist
-                    if dist <= rk + orad:
+                    if dist <= rk + orad + dd_quant_pad:
                         row.append(j)
                 if int(st[k]) == int(RootStatus.CLUSTER) and cids is not None and int(cids[k]) >= 0:
                     cluster_members.setdefault(int(cids[k]), []).append(u)
