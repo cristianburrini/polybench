@@ -1,6 +1,6 @@
 # `polybench` — Modular Polynomial Solver Evaluation & Benchmarking Framework
 
-**Status:** Approved (v1.1) — *(incorporates AI-searchable persisted catalog, globally unique `case_id`, arbitrary-precision 3-tier compatibility model, and unified multi-lane `ISolverAdapter`)*  
+**Status:** Approved (v1.2) — *(incorporates AI-searchable persisted catalog, globally unique `case_id`, arbitrary-precision 3-tier compatibility model, unified multi-lane `ISolverAdapter`, zero-dependency `.pbench.gz` compression, streaming large-$N$ soak execution, federated `soak_manifest.json`, and automated `polybench catalog docs` documentation generation)*  
 **Target Repository:** `polybench` *(Standalone, Solver-Neutral, Public Repository)*  
 **License:** MIT (`SPDX-License-Identifier: MIT`) for format spec, reader, runner, evaluators, and adapter contracts; external offline oracle producers invoke third-party tools out-of-process with zero link contamination.  
 **Scope:** A reusable, vendor-neutral standard for evaluating **both numerical accuracy and runtime performance** of univariate polynomial root-finders across arbitrary degrees, arbitrary precisions, warm-start trajectories, and certified/diagnosed solvers.
@@ -126,16 +126,24 @@ Therefore, `polybench` minimizes dataset footprint using **three coefficient-pre
 | **Tier B: `<= 53`-bit** *(FP64-exact: TOMS 1–26, near-biquad, Sample $\mathcal{F}$)* | `256` bits | **FP64 and all higher:** FP64, FP80, DD-106, FP128, QD-212, MPFR | Skipped by default; opt-in `--allow-coeff-downcast` evaluates **backward error $\eta(z_i)$ on the rounded $P_P$** + conditioning-aware forward bound (automatically disables tight Rouché gate to prevent false alarms) |
 | **Tier C: Arbitrary / Rational** *(>53-bit: $W_{30}$, Aurentz 1–20, deg-252)* | `512`–`1024` bits | **Any solver with $P_{\text{solver}} \ge \text{coeff\_exact\_bits}$** (DD-106, QD-212, MPFR) | Same opt-in `--allow-coeff-downcast` backward-stability mode |
 
-### 3.4 Storage Footprint Example
+### 3.4 Storage Footprint & Zero-Dependency `.pbench.gz` Compression
 
-| Curated Modular Dataset | Count | Lanes × Steps | Coeff Tier | Raw `.pbench` Size | Compressed (`.zst`) |
+All FP32/FP64/DD106 shards store coefficients, oracle roots, index records, and oracle metadata in **compact little-endian binary** (only `SEC_METADATA_JSON`, optional `SEC_STRING_TABLE`, and Tier-C `MP_DYADIC`/`MP_RATIONAL` payloads are UTF-8 text). To keep release assets and download bandwidth compact at 100k–256k soak scale **without introducing external C++ or Python dependencies**, `polybench` standardizes on **container-level RFC 1952 gzip (`.pbench.gz`)** around the unchanged `.pbench` v1 binary payload:
+
+- **Zero-dependency C++17 reader (`include/polybench/gzip.hpp`):** Self-contained header-only RFC 1951/1952 inflater (~250–300 LOC, zero `zlib`/`zstd` linkage, `-Wall -Wextra -Werror` & MSVC `/W4 /WX` clean). `PbenchReader::load_bytes()` auto-detects gzip magic (`0x1f 0x8b`), inflates in memory, and validates the gzip CRC-32 and `ISIZE` trailer before parsing `PBENCH01`.
+- **Zero-dependency Python reader/writer:** Uses Python stdlib `gzip` transparently.
+- **Measured compression ratios (gzip level 6 on `datasets-v5` binary shards):** **34.2% overall reduction** (`45.81 MB → 30.15 MB`) — `31%` of raw on text-rational `poly_aurentz_mp`, `53–67%` on real FP64 / graphics shards (where `im_hi`/`im_lo` zeros, `oracle_radii`, `cluster_ids`, and strided `PolyIndex` offsets compress heavily), and `85%` on dense complex shards.
+- **Selective compression policy:** `polybench index build --compress gzip --compress-above-kb 512` leaves small curated shards as raw `.pbench` for instant loads while shipping multi-MB shards as `.pbench.gz`.
+
+| Curated / Soak Modular Dataset | Count | Lanes × Steps | Coeff Tier | Raw `.pbench` Size | Compressed (`.pbench.gz`) |
 | :--- | ---: | :--- | :--- | ---: | ---: |
-| `quartic_toms_table1_26` | 28 | `28 × 1` | `53`-bit | ~6 KB | ~3 KB |
-| `quartic_sample_f_shard01` | 25,000 | `25000 × 1` | `53`-bit | ~4.8 MB | ~3.5 MB |
-| `quartic_near_biquad_fam3_dneg` | 20,000 | `20000 × 1` | `53`-bit | ~3.8 MB | ~2.6 MB |
-| `poly_dense_real_d16_24b` | 2,048 | `2048 × 1` | `24`-bit *(all precisions)* | ~1.5 MB | ~1.1 MB |
-| `warm_quartic_delta_1e-4` | 20,480 | `2048 × 10` | `53`-bit | ~4.0 MB | ~2.8 MB |
-| `poly_aurentz_1_20` | 20 | `20 × 1` | `MP_RATIONAL` (`512`-bit oracle) | ~180 KB | ~60 KB |
+| `quartic_toms_table1_26` | 28 | `28 × 1` | `53`-bit | ~12 KB | *(stored raw)* |
+| `quartic_sample_a` | 2,000 | `2,000 × 1` | `53`-bit | ~782 KB | ~414 KB (`52.9%`) |
+| `quartic_near_biquad_stress` | 4,000 | `4,000 × 1` | `53`-bit | ~1.04 MB | ~608 KB (`57.2%`) |
+| `perf_quartic_real_16k` | 16,384 | `16,384 × 1` | `53`-bit | ~4.25 MB | ~2.68 MB (`62.9%`) |
+| `poly_aurentz_mp` | 22 | `22 × 1` | `MP_RATIONAL` (`512`-bit oracle) | ~223 KB | ~69 KB (`31.0%`) |
+| `soak_quartic_real_256k` *(v6)* | 262,144 | `262,144 × 1` | `53`-bit | ~68 MB | ~43 MB (`~63%`) |
+| `soak_quartic_near_biquad_200k` *(v6)* | 200,000 | `200,000 × 1` | `53`-bit | ~52 MB | ~30 MB (`~57%`) |
 
 ---
 
@@ -151,15 +159,18 @@ Therefore, `polybench` minimizes dataset footprint using **three coefficient-pre
   "name": "polybench-public-v1",
   "datasets": [
     {
-      "id": "quartic_near_biquad_fam3_dneg",
-      "file": "quartic_near_biquad_fam3_dneg.pbench.zst",
-      "url": "https://github.com/<org>/polybench/releases/download/datasets-v1/quartic_near_biquad_fam3_dneg.pbench.zst",
-      "sha256": "<64-hex-chars>",
-      "summary": "20,000 monic real near-biquadratic quartics x^4 + c3*x^3 + b*x^2 + c1*x + d (d in [-20, -0.05], log10|b| in [-20,-8] or 0, log10|c1|,|c3| in [-18,-8]) targeting d2~0 scale collapse, FMA cancellation, and exact-zero biquadratic gate blind spots.",
+      "id": "soak_quartic_near_biquad_200k",
+      "file": "soak_quartic_near_biquad_200k.pbench.gz",
+      "url": "https://github.com/<org>/polybench/releases/download/datasets-v6/soak_quartic_near_biquad_200k.pbench.gz",
+      "sha256": "<64-hex-chars-of-wire-file>",
+      "compression": "gzip",
+      "compressed_size_bytes": 31457280,
+      "uncompressed_sha256": "<64-hex-chars-of-raw-pbench>",
+      "summary": "200,000 monic real near-biquadratic quartics across Families 1-3 (d<0 & d>0) targeting d2~0 scale collapse, FMA cancellation, and Remark 2024 always_d20 monotonicity at deep statistical tail scale.",
       "math_family": "near-biquadratic",
       "failure_modes_targeted": ["d2_near_zero_scale_collapse", "fma_cancellation", "always_d20_inversion"],
       "domain_tags": ["ellipsoid_md", "toms1010_remark"],
-      "tags": ["quartic", "near-biquad", "real", "statistical"],
+      "tags": ["quartic", "near-biquad", "real", "soak", "statistical"],
       "kind": "independent",
       "degree_range": [4, 4],
       "coeff_domain": "real",
@@ -167,8 +178,8 @@ Therefore, `polybench` minimizes dataset footprint using **three coefficient-pre
       "oracle_bits": 256,
       "multiplicity_max": 1,
       "condition_number_summary": { "median": 1.4, "p95": 3.1, "max": 12.8 },
-      "recommended_for": ["pr_gate", "targeted_debug", "pareto_bench"],
-      "cost_hint": { "count": 20000, "lanes": 20000, "steps": 1, "size_bytes": 2720000, "est_eval_ms_fp64": 8 },
+      "recommended_for": ["soak", "nightly", "pareto_bench"],
+      "cost_hint": { "count": 200000, "lanes": 200000, "steps": 1, "size_bytes": 54400000, "compressed_size_bytes": 31457280 },
       "sampling_policy": "stratified",
       "default_sample_count": 2500,
       "default_gates": { "max_bwd_err": 1e-10 }
@@ -177,8 +188,10 @@ Therefore, `polybench` minimizes dataset footprint using **three coefficient-pre
 }
 ```
 
-- **Zero-RAG scale (~1–200 shards):** A merged catalog across public + private manifests is ~10–20 KB—an AI agent reads it directly in one shot (or filters via `polybench catalog query --failure-mode fma_cancellation --max-bits 53`) without downloading any binary shard.
-- **RAG scale (1,000+ community shards):** `polybench catalog export --manifest public.json --manifest private.json --format jsonl` emits one self-contained JSON document per shard (combining `summary` + structured filter metadata) ready for direct vector-store / RAG ingestion.
+- **Zero-RAG scale (~1–200 shards):** A merged catalog across public + soak + private manifests is ~15–35 KB—an AI agent reads it directly in one shot (or filters via `polybench catalog query --failure-mode fma_cancellation --max-bits 53`) without downloading any binary shard.
+- **RAG scale (1,000+ community shards):** `polybench catalog export --manifest public.json --manifest soak.json --format jsonl` emits one self-contained JSON document per shard (combining `summary` + structured filter metadata) ready for direct vector-store / RAG ingestion.
+- **Automated Human-Readable Documentation (`polybench catalog docs`):** Generates deterministic GitHub-flavored Markdown (or standalone HTML) shard catalogs directly from one or more federated manifests—including Scenario-Class rollups, per-shard metadata/condition-number tables, soak working-set footprints, and CLI fetch commands. Supports `--check <path>` for zero-drift CI enforcement across both `polybench` (`docs/datasets.md`) and downstream consumers (e.g., `polypp`'s `docs/POLYBENCH_DATASETS.md`).
+- **Filtered, Tier-Aware Fetching (`polybench fetch` & `CatalogQuery`):** Both `polybench fetch` and C++/Python `CatalogQuery` support repeatable `--id`, `--tag`, **`--exclude-tag`**, and **`--recommended-for`** (e.g., `pr_gate`, `nightly`, `soak`, `pareto_bench`) plus optional `--decompress` (verifying wire `sha256` on download and `uncompressed_sha256` on cached raw `.pbench`). PR CI jobs fetch **only** `--recommended-for pr_gate --exclude-tag soak --exclude-tag tier_c` (~7–10 MB gzipped), never pulling the full catalog or large-$N$ soak shards.
 - **Thin Companion Agent Skill (`skills/polybench-selector/SKILL.md`):** Shipped inside `polybench` with **zero hardcoded dataset lists**; teaches any AI agent how to query the persisted catalog, combine shards for a code change or bug investigation, run targeted `--case` / `--dataset` debugging, and promote failing cases into permanent regression shards.
 
 ### 4.2 Sampling Modes & Reproducibility
@@ -311,7 +324,7 @@ public:
 | **`CertificationSoundnessEvaluator`** | `false_certifications` *(hard invariant: must be 0)*, `rouche_bijection_failures` *(must be 0)*, `exact_multiplicity_matches`, `certification_rate`, `radius_tightness_median` ($r_i / \varepsilon_i$), `escalation_rate` | Exact Kuhn bipartite matching verifying Bini & Fiorentino (2000) Theorem 2.1. Requires `solver.precision_bits >= shard.coeff_exact_bits` (disabled automatically under coeff downcast). |
 | **`DiagnosticsCalibrationEvaluator`** | `kappa_rel_err_median`, `eta_rel_err_max`, `bound_consistency_rate` ($\varepsilon_i \le C \kappa_i \max(\eta_i, \epsilon_m)$), `degenerate_contract_pass_rate` | Audits reported $\kappa_i, \eta_i$ against oracle $\kappa_i^*$ and true forward error; verifies leading/trailing-zero & NaN/all-zero contracts. |
 | **`WarmStartEvaluator`** *(auto when $\max T_m > 1$)* | `warm_hit_rate_pct` ($t \ge 1$), `step_drift_max` (max accuracy loss along any lane $m$ from $t=0 \to T_m-1$), `warm_vs_cold_max_diff`, `miss_safety_violations` | Evaluates continuation accuracy & hit rate along every multi-step lane. |
-| **`PerformanceEvaluator`** | `ns_per_poly_median`, `ns_per_poly_iqr`, `ns_per_poly_min`, `mpolys_per_sec`, `speedup_vs_baseline`, `warm_vs_cold_speedup`, **Pareto tuple `(ns_per_poly, bwd_p999, fwd_p999, fail_rate)`** | Warmup passes + configurable repeats (`--bench-repeats`, default 7), volatile sink anti-DCE guard, timing strictly around `adapter.solve()` (all view prep & `prepare()` outside timer). |
+| **`PerformanceEvaluator`** | `ns_per_poly_median`, `ns_per_poly_p50`, `ns_per_poly_p90`, `ns_per_poly_p99`, `ns_per_poly_iqr`, `ns_per_poly_min`, `mpolys_per_sec`, `working_set_bytes`, `soak_iterations`, `soak_total_polys`, `soak_elapsed_ms`, `speedup_vs_baseline`, `warm_vs_cold_speedup`, **Pareto tuple `(ns_per_poly, bwd_p999, fwd_p999, fail_rate)`** | Warmup passes + configurable repeats (`--bench-repeats`) + sustained time-window soak (`--min-bench-ms`, e.g., `5000`–`30000` ms), volatile sink anti-DCE guard, timing strictly around `adapter.solve()` (all view prep & `prepare()` outside timer). |
 
 #### Custom Evaluator Extensibility Examples
 Users register additional `IEvaluator` instances alongside standard ones:
@@ -359,20 +372,62 @@ polybench/
       SKILL.md                      # Thin companion Agent Skill for querying manifest/catalog
   include/polybench/                # Zero-dependency header-only C++17 library
     format.hpp                      # .pbench binary structs, NumericType & precision tiers
-    reader.hpp                      # Zero-dep binary reader + pre-timed MultiLaneRequest views
-    manifest.hpp                    # Manifest/catalog parser, SHA-256 verifier, dataset store
+    gzip.hpp                        # Zero-dep RFC 1951/1952 gzip decompressor (.pbench.gz)
+    reader.hpp                      # Zero-dep binary/.pbench.gz reader + pre-timed MultiLaneRequest views
+    manifest.hpp                    # Manifest/catalog parser, SHA-256 verifier, filtered DatasetStore
     sampler.hpp                     # Full & lane-safe stratified random sampler
     adapter.hpp                     # ISolverAdapter + ScalarLaneAdapter + ScalarWarmLaneAdapter
-    evaluators.hpp                  # Built-in standard evaluators + IEvaluator base
-    runner.hpp                      # Execution orchestration, precision checks, gates, repro export
+    evaluators.hpp                  # Built-in standard evaluators (incl. REAL_INTERVAL, FIRST_ROOT, Soak) + IEvaluator base
+    runner.hpp                      # In-memory & shard-by-shard streaming execution, min_bench_ms soak, gates, repro export
     reporter.hpp                    # JSON & Markdown/console reporting (case_id indexed)
-  python/polybench/                 # Pure Python / NumPy bindings & CLI (`polybench run|catalog|index`)
+  python/polybench/                 # Pure Python / NumPy bindings & CLI (`polybench run|catalog|index|fetch|dashboard`)
+    catalog_docs.py                 # Automated Markdown/HTML shard catalog generator + `--check` CI drift gate
   producers/                        # Offline oracle dataset generators (NOT linked by runner)
     mpsolve_producer.py             # Exact Fraction() -> mpsolve CLI (secsolve)
-    mpsolve_fast_producer.cpp       # Optional high-throughput libmps batch producer
+    mpsolve_fast_producer.cpp       # Multi-threaded (OpenMP) high-throughput libmps batch producer
     mpmath_producer.py              # Secondary consensus producer
+    generate_public_datasets.py     # Standard public catalog generator (51 shards)
+    generate_soak_datasets.py       # Large-N soak catalog generator (12 shards, ~1.53M polys, .pbench.gz)
     validate_shard.py               # Verifies format, SHA-256, oracle radii, consensus, manifest sync
   manifests/
-    public_manifest.json            # Auto-generated AI-searchable catalog of public shards
-  tests/                            # Self-tests for reader, sampler, Kuhn matching, CRTP helpers, evaluators
+    public_manifest.json            # Auto-generated AI-searchable catalog of 51 standard public shards
+    soak_manifest.json              # Auto-generated catalog of 12 large-N (.pbench.gz) soak shards
+  docs/
+    datasets.md                     # Auto-generated via `polybench catalog docs` (CI `--check` verified)
+  tests/                            # Self-tests for reader, gzip, streaming runner, sampler, Kuhn matching, evaluators, catalog_docs
 ```
+
+---
+
+## 9. Large-$N$ Soak Architecture & `datasets-v6` Federation (`v1.9.0`)
+
+Small statistical shards (`N = 512–16,384`) fit inside modern CPU L2/L3 caches (`< 2 MB` working set) and complete in `~15–20 µs` on GPUs, making them insufficient for three critical workloads: (a) **DRAM-bandwidth / multi-core OpenMP scaling**, (b) **GPU SM saturation** (`128k–256k+` lanes), and (c) **statistical rare-tail accuracy soaking** (e.g., `200,000` near-biquadratic quartics matching ACM TOMS Remark failure campaigns, or `100,000` Sample $\mathcal{A}$/$\mathcal{B}$/$\mathcal{F}$ polynomials).
+
+### 9.1 Bounded-Memory Streaming Execution (`Runner::compare_streaming`)
+To evaluate `1.5M+` polynomials without loading every shard into RAM simultaneously, `Runner` provides `compare_streaming(store, entries, adapters, cfg)` (both C++17 and Python):
+1. Resolves and loads **one** shard (`.pbench` or `.pbench.gz`) at a time via `DatasetStore`.
+2. Materializes pre-timed views, executes all selected adapters (respecting `min_bench_ms` and `bench_repeats`), runs all evaluators, collects `DatasetMetrics` and any 1-case repro exports.
+3. Releases the `LoadedDataset` buffer before proceeding to the next shard—keeping peak RAM strictly bounded to the single largest shard.
+
+### 9.2 Federated `soak_manifest.json` (`datasets-v6`, 12 Compressed Shards, ~1.53M Unique Polynomials)
+Large-$N$ soak shards live in a dedicated **`manifests/soak_manifest.json`** (all tagged `soak`, `recommended_for: ["soak", "nightly", "pareto_bench"]`, distributed as `.pbench.gz`) so PR CI and casual users stay lightweight while nightly/pre-release/GPU soak workflows federate both manifests via `--manifest public_manifest.json --manifest soak_manifest.json`:
+
+| Shard ID (`soak_manifest.json`) | Polys ($L \times T$) | Deg | Domain | Coeff / Oracle | Est. FP64 Working Set | Target Soak Dimension |
+| :--- | ---: | :---: | :---: | :---: | ---: | :--- |
+| `soak_quartic_near_biquad_200k` | 200,000 | 4 | real | 53b / 256b | ~21 MB | Deep statistical tail soak (Families 1–3, $d<0$ & $d>0$, Remark 2024 `always_d20`) |
+| `soak_quartic_cmplx_near_biquad_100k` | 100,000 | 4 | complex | 53b / 256b | ~14 MB | Complex near-biquadratic Remark 2024 `d20` tail soak |
+| `soak_quartic_sample_f_100k` | 100,000 | 4 | real | 53b / 256b | ~10 MB | ACM TOMS Remark 2022 Sample $\mathcal{F}$ rare-tail backward/forward soak |
+| `soak_quartic_sample_ab_100k` | 100,000 | 4 | real | 53b / 256b | ~10 MB | ACM TOMS Samples $\mathcal{A}+\mathcal{B}$ (`HAS_PLANTED_ROOTS`) deep survival CDF |
+| `soak_quartic_real_256k` | 262,144 | 4 | real | 53b / 256b | ~27 MB | L3/DRAM-bound CPU/OpenMP & GPU saturation soak (balanced 4R/2R2C/4C) |
+| `soak_gfx_ray_torus_d04_256k` | 262,144 | 4 | real | 53b / 256b | ~15 MB (FP32: 7 MB) | Frame-scale `[0, 1]` ray–torus intersection soak (20% hit / 80% miss, CPU & CUDA) |
+| `soak_gfx_ray_bezier_d06_128k` | 131,072 | 6 | real | 53b / 256b | ~14 MB (FP32: 7 MB) | Higher-degree `[0, 1]` Bézier ray-intersection soak (CPU & CUDA) |
+| `soak_poly_d08_64k` | 65,536 | 8 | real | 53b / 256b | ~13 MB | General-degree SIMD/OpenMP Aberth & real-only soak |
+| `soak_poly_d16_32k` | 32,768 | 16 | real | 53b / 256b | ~13 MB | Robotics 6R IK degree-16 batch soak |
+| `soak_poly_cmplx_d08_32k` | 32,768 | 8 | complex | 53b / 256b | ~13 MB | Radar Root-MUSIC complex degree-8 batch soak |
+| `soak_fp32_tier_a_d04_128k` | 131,072 | 4 | real | **24b / 256b** | ~14 MB (FP32: 7 MB) | Cross-precision bit-exact FP32/FP64/GPU quartic soak |
+| `soak_warm_quartic_16k_x10` | 163,840 (`16,384 × 10`) | 4 | real | 53b / 256b | ~17 MB | Multi-core OpenMP warm-start continuation soak ($\delta = 10^{-4} / 10^{-6}$) |
+
+### 9.3 Automated Documentation Pipeline (`polybench catalog docs`)
+`polybench catalog docs` eliminates manual catalog maintenance across the ecosystem:
+- Reads one or more federated manifests (`--manifest ...`), groups shards by canonical Scenario Class (15 standard classes + **Class 16 `large_n_soak`**), computes raw/compressed footprints and soak working-set tables, and emits deterministic Markdown (`--format md`) or standalone HTML (`--format html`).
+- Supports `--intro-file <path>` for repository-specific usage notes and `--check <path>` for zero-drift CI gating.
