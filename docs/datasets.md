@@ -197,11 +197,11 @@ For DRAM-bound CPU/OpenMP bandwidth soak, CUDA GPU SM saturation (`256k–4M` la
 
 ```bash
 # 1. Verify O(1) shard certification attestations (cert_hash + SHA-256 bindings)
-polybench certify --verify-manifest /mnt/c/Users/crist/.gemini/antigravity/worktrees/polybench/feat_v19_soak_compression_docs/manifests/public_manifest.json
+polybench certify --verify-manifest manifests/public_manifest.json
 
 # 2. Query catalog metadata without downloading shards
-polybench catalog query --manifest /mnt/c/Users/crist/.gemini/antigravity/worktrees/polybench/feat_v19_soak_compression_docs/manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak
+polybench catalog query --manifest manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak
 
 # 3. Fetch only lightweight PR-gate shards (never pulls large soak shards on PR CI)
-polybench fetch --manifest /mnt/c/Users/crist/.gemini/antigravity/worktrees/polybench/feat_v19_soak_compression_docs/manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak --exclude-tag tier_c
+polybench fetch --manifest manifests/public_manifest.json --recommended-for pr_gate --exclude-tag soak --exclude-tag tier_c
 ```
