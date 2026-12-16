@@ -34,6 +34,7 @@ PROCEDURAL_RECIPES: List[str] = [
     "gfx_ray_torus_01",
     "gfx_ray_bezier_d06_01",
     "poly_gaussian_dense",
+    "statanalysis_general_d",
     "fp32_tier_a_24b",
     "warm_continuation",
 ]
@@ -176,6 +177,10 @@ def generate_procedural_dataset(spec: ProceduralSpec) -> LoadedDataset:
     elif rec == "poly_gaussian_dense":
         if deg < 1:
             raise ValueError("poly_gaussian_dense requires degree >= 1")
+    elif rec == "statanalysis_general_d":
+        if deg < 2:
+            deg = 6
+        is_cmplx = False
     elif rec == "fp32_tier_a_24b":
         if deg < 1:
             raise ValueError("fp32_tier_a_24b requires degree >= 1")
@@ -330,6 +335,48 @@ def generate_procedural_dataset(spec: ProceduralSpec) -> LoadedDataset:
                     arr = np.array(rb, dtype=np.float64)
                 else:
                     arr = np.array([_uniform(rng, 0.05, 2.0) for _ in range(7)], dtype=np.float64)
+            elif rec == "statanalysis_general_d":
+                fam = global_lane % 5
+                sig = 1e6 if fam == 4 else 1.0
+                sig2 = 1e6 if fam in (3, 4) else 1.0
+                rb = [0.0] * (deg + 1)
+                rb[0] = 1.0
+                cur_deg = 0
+
+                def _mul_linear(r: float) -> None:
+                    nonlocal cur_deg
+                    for k in range(cur_deg, -1, -1):
+                        rb[k + 1] += rb[k]
+                        rb[k] *= -r
+                    cur_deg += 1
+
+                def _mul_quad(re: float, im: float) -> None:
+                    nonlocal cur_deg
+                    a1 = -2.0 * re
+                    a0 = re * re + im * im
+                    for k in range(cur_deg, -1, -1):
+                        v = rb[k]
+                        rb[k + 2] += v
+                        rb[k + 1] += a1 * v
+                        rb[k] = a0 * v
+                    cur_deg += 2
+
+                if fam == 0:
+                    for _ in range(deg):
+                        _mul_linear(sig * (_u01(rng) - 0.5))
+                elif fam in (1, 3):
+                    n_pairs = max(1, deg // 4)
+                    for _ in range(n_pairs):
+                        _mul_quad(sig2 * (_u01(rng) - 0.5), sig2 * (_u01(rng) - 0.5))
+                    while cur_deg < deg:
+                        _mul_linear(sig * (_u01(rng) - 0.5))
+                else:
+                    n_pairs = deg // 2
+                    for _ in range(n_pairs):
+                        _mul_quad(sig * (_u01(rng) - 0.5), sig * (_u01(rng) - 0.5))
+                    if cur_deg < deg:
+                        _mul_linear(sig2 * (_u01(rng) - 0.5))
+                arr = np.array(rb, dtype=np.float64)
             elif rec in ("poly_gaussian_dense", "fp32_tier_a_24b"):
                 if is_cmplx:
                     vals = [complex(_normal(rng), _normal(rng)) for _ in range(deg)] + [1.0 + 0.0j]

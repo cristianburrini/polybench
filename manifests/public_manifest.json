@@ -1421,6 +1421,77 @@
       }
     },
     {
+      "id": "poly_vp_clusters_mp",
+      "file": "poly_vp_clusters_mp.pbench",
+      "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_vp_clusters_mp.pbench",
+      "sha256": "bccb9854f3e6268c3dbfbec0c0d7756ba6747fbf98334951a70051eb6ad756cb",
+      "compression": "none",
+      "summary": "Tier-C exact rational multiprecision cluster parity suite: accuracytest_vp.cpp Cases 20-22 (deg-21 ten double roots, deg-20 19-fold +-1e-18, deg-51 dual 25-fold +-1e-32) + statanalysis.cpp Sample F high-degree clusters (D=6, 8, 10, 12) solved at 512-bit MPSolve precision.",
+      "math_family": "vp_extreme_clusters",
+      "failure_modes_targeted": [
+        "multiprecision_escalation",
+        "extreme_multiplicity",
+        "ultra_tight_cluster",
+        "dual_25fold_cluster"
+      ],
+      "domain_tags": [
+        "accuracytest_vp",
+        "statanalysis_sample_f",
+        "mpfr_tier3"
+      ],
+      "tags": [
+        "general_poly",
+        "multiprecision",
+        "tier_c",
+        "clusters",
+        "mandatory"
+      ],
+      "kind": "independent",
+      "degree_range": [
+        6,
+        51
+      ],
+      "coeff_domain": "real",
+      "coeff_exact_bits": 0,
+      "oracle_bits": 512,
+      "multiplicity_max": 25,
+      "condition_number_summary": {
+        "median": 8477368030264442.0,
+        "p95": 5.204164968085849e+16,
+        "max": 1e+30
+      },
+      "recommended_for": [
+        "pr_gate",
+        "nightly"
+      ],
+      "cost_hint": {
+        "count": 19,
+        "lanes": 19,
+        "steps": 1,
+        "size_bytes": 160883
+      },
+      "num_polys": 19,
+      "num_lanes": 19,
+      "sampling_policy": "always_full",
+      "default_sample_count": 0,
+      "default_gates": {},
+      "certification": {
+        "certifier_version": "polybench-cert-v1",
+        "status": "certified",
+        "verify_bits": 1024,
+        "polys_verified": 19,
+        "roots_verified": 236,
+        "max_vieta_rel_err": 1.7935237582699598e-163,
+        "max_bwd_err_hp": 1.29414515671583e-164,
+        "max_conj_err_hp": 0.0,
+        "nreal_mismatches": 0,
+        "raw_pbench_sha256": "bccb9854f3e6268c3dbfbec0c0d7756ba6747fbf98334951a70051eb6ad756cb",
+        "wire_sha256": "bccb9854f3e6268c3dbfbec0c0d7756ba6747fbf98334951a70051eb6ad756cb",
+        "certified_utc": "2026-12-16T01:32:04Z",
+        "cert_hash": "0902a47d971b6fa10d4072e4d40895e66d2062137a1833a3ce1b9bce696268a0"
+      }
+    },
+    {
       "id": "poly_well_cond_cmplx_d08",
       "file": "poly_well_cond_cmplx_d08.pbench",
       "url": "https://github.com/cristianburrini/polybench/releases/download/datasets-v6/poly_well_cond_cmplx_d08.pbench",

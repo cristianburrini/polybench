@@ -1308,6 +1308,12 @@ def test_streaming_runner_and_procedural_soak_py(tmp_path: Path):
     assert br_soak.solvers[0].datasets[0].scalars["bwd_max"] < 1e-10
     assert "vieta_max" in br_soak.solvers[0].datasets[0].scalars
 
+    # Verify statanalysis_general_d (Samples A-E for arbitrary degree D >= 2)
+    spec_sa = pb.ProceduralSpec(recipe="statanalysis_general_d", count=10, degree=6, seed=0x5678)
+    br_sa = runner.run_procedural_soak([adapter], spec_sa, chunk_lanes=10, gate=pb.GatePolicy(max_bwd_err=1e-9))
+    assert br_sa.all_passed
+    assert br_sa.solvers[0].datasets[0].scalars["bwd_max"] < 1e-9
+
 
 
 

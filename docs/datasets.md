@@ -8,10 +8,10 @@
 ## Catalog Summary
 
 - **Source Manifest(s):** `polybench-public-datasets-v6` (`public_manifest.json`), `polybench-soak-datasets-v6` (`soak_manifest.json`)
-- **Total Shards:** **54** (25 gzip-compressed `.pbench.gz`, 29 raw `.pbench`)
-- **Total Oracle-Backed Polynomials:** **515,926**
-- **Total Footprint:** **84.85 MB** on-wire / **149.57 MB** uncompressed
-- **Mathematical Certification (`polybench certify`):** **54 / 54** shards certified (`cert_hash` verified)
+- **Total Shards:** **55** (25 gzip-compressed `.pbench.gz`, 30 raw `.pbench`)
+- **Total Oracle-Backed Polynomials:** **515,945**
+- **Total Footprint:** **85.00 MB** on-wire / **149.73 MB** uncompressed
+- **Mathematical Certification (`polybench certify`):** **55 / 55** shards certified (`cert_hash` verified)
 
 ## Scenario-Class Rollup
 
@@ -30,7 +30,7 @@
 | **11. FP32 Tier-A (Real & Complex, 24-bit)** | 4 | 2,048 | 4–8 | complex, real | 743.5 KB | 4/4 | `pareto_bench`, `pr_gate` |
 | **12. Ill-Conditioned, Clusters & Multiplicity** | 3 | 19 | 5–16 | real | 13.2 KB | 3/3 | `pr_gate`, `targeted_debug` |
 | **13. Industry Classic Suites (Jenkins–Traub & MPSolve)** | 2 | 22 | 4–15 | real | 14.3 KB | 2/2 | `pareto_bench`, `pr_gate`, `targeted_debug` |
-| **14. Tier-3 Multiprecision (Aurentz 1–20, deg 5..252)** | 1 | 22 | 5–252 | real | 222.7 KB | 1/1 | `nightly`, `pr_gate` |
+| **14. Tier-3 Multiprecision (Aurentz 1–20, deg 5..252)** | 2 | 41 | 5–252 | real | 379.8 KB | 2/2 | `nightly`, `pr_gate` |
 | **15. Graphics & Ray-Tracing [0, 1] (Torus, Grazing, Bézier, CCD)** | 6 | 41,472 | 4–12 | real | 9.49 MB / 14.49 MB | 6/6 | `graphics_bench`, `pareto_bench`, `pr_gate`, `soak`, `targeted_debug` |
 | **16. Large-N Memory, GPU & Statistical Tail Soak** | 3 | 400,000 | 4 | real | 53.15 MB / 103.76 MB | 3/3 | `nightly`, `pareto_bench`, `soak` |
 
@@ -145,11 +145,12 @@
 | `poly_jenkins_traub_493` | 12 | 4–12 | real | 53b/256b | 4.00 / 1.0e+30 | `always_full` | 6.7 KB | CERTIFIED (`d5cf44cc54`, vieta `7.3e-32`) | 12 classic Jenkins-Traub (ACM TOMS 493, 1975) univariate polynomial test families (multiple roots, clusters, wide scales, equimodular roots, Wilkinson & reciprocal Wilkinson). |
 | `poly_mpsolve_poltests` | 10 | 7–15 | real | 53b/256b | 37.98 / 1.5e+11 | `always_full` | 7.5 KB | CERTIFIED (`c6e76c9554`, vieta `1.2e-31`) | 10 classic MPSolve pol_tests (Bini-Fiorentino 2000 / Bini-Robol 2014) FP64-representable benchmarks: Mandelbrot M3/M4, spiral, Mignotte-10, perturbed Kamran, shifted Wilkinson, Chebyshev T12, Legendre P12, Hermite H10, Laguerre L10. |
 
-### 14. Tier-3 Multiprecision (Aurentz 1–20, deg 5..252) (1 shard)
+### 14. Tier-3 Multiprecision (Aurentz 1–20, deg 5..252) (2 shards)
 
 | Dataset ID | Polys (`L×T`) | Deg | Domain | Bits (`Coeff/Ora`) | $\kappa$ (`med / max`) | Policy | Size (`Wire/Raw`) | Certification | Summary |
 | :--- | ---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | `poly_aurentz_mp` | 22 | 5–252 | real | rat/512b | 2.9e+09 / 1.0e+30 | `always_full` | 222.7 KB | CERTIFIED (`6e0ffca3eb`, vieta `1.9e-76`) | Complete Tier-C exact rational high-precision suite: ALL 20 Aurentz et al. (2015) cases (W10-W20, uniform-20, recip W10-W20, powers of 2/10^-1, unit-20, Case 12 double roots, Vanni Noferini d12/d35, concentric d60, 19-fold+1e-15, deg-252 Case 20) + W30, Mignotte-14, shifted triple cluster solved at 512-bit MPSolve precision. |
+| `poly_vp_clusters_mp` | 19 | 6–51 | real | rat/512b | 8.5e+15 / 1.0e+30 | `always_full` | 157.1 KB | CERTIFIED (`0902a47d97`, vieta `1.8e-163`) | Tier-C exact rational multiprecision cluster parity suite: accuracytest_vp.cpp Cases 20-22 (deg-21 ten double roots, deg-20 19-fold +-1e-18, deg-51 dual 25-fold +-1e-32) + statanalysis.cpp Sample F high-degree clusters (D=6, 8, 10, 12) solved at 512-bit MPSolve precision. |
 
 ### 15. Graphics & Ray-Tracing [0, 1] (Torus, Grazing, Bézier, CCD) (6 shards)
 
@@ -191,7 +192,7 @@
 
 For DRAM-bound CPU/OpenMP bandwidth soak, CUDA GPU SM saturation (`256k–4M` lanes), and rotating-seed statistical sweeps (`10^6–10^8` polynomials), `polybench` also provides bit-identical SplitMix64 procedural generators (`include/polybench/generators.hpp` & `polybench.generators`):
 
-- **Recipes:** `near_biquad_fam123_real`, `near_biquad_cmplx`, `toms_sample_f`, `toms_sample_a`, `toms_sample_b`, `quartic_balanced_real`, `quartic_cmplx`, `gfx_ray_torus_01`, `gfx_ray_bezier_d06_01`, `poly_gaussian_dense`, `fp32_tier_a_24b`, `warm_continuation`
+- **Recipes:** `near_biquad_fam123_real`, `near_biquad_cmplx`, `toms_sample_f`, `toms_sample_a`, `toms_sample_b`, `quartic_balanced_real`, `quartic_cmplx`, `gfx_ray_torus_01`, `gfx_ray_bezier_d06_01`, `poly_gaussian_dense`, `statanalysis_general_d`, `fp32_tier_a_24b`, `warm_continuation`
 
 ## CLI Quick Reference
 

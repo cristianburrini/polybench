@@ -179,6 +179,7 @@ inline std::vector<std::string> list_procedural_recipes() {
         "gfx_ray_torus_01",
         "gfx_ray_bezier_d06_01",
         "poly_gaussian_dense",
+        "statanalysis_general_d",
         "fp32_tier_a_24b",
         "warm_continuation",
     };
@@ -204,6 +205,9 @@ inline LoadedDataset generate_procedural_dataset(const ProceduralSpec& spec) {
         deg = 6; is_cmplx = false;
     } else if (rec == "poly_gaussian_dense") {
         if (deg < 1) throw std::invalid_argument("poly_gaussian_dense requires degree >= 1");
+    } else if (rec == "statanalysis_general_d") {
+        if (deg < 2) deg = 6;
+        is_cmplx = false;
     } else if (rec == "fp32_tier_a_24b") {
         if (deg < 1) throw std::invalid_argument("fp32_tier_a_24b requires degree >= 1");
         is_fp32 = true;
@@ -369,6 +373,50 @@ inline LoadedDataset generate_procedural_dataset(const ProceduralSpec& spec) {
                     for (int k = 0; k <= 6; ++k) {
                         rbuf[static_cast<std::size_t>(k)] = detail::rng_uniform(rng, 0.05, 2.0);
                     }
+                }
+            } else if (rec == "statanalysis_general_d") {
+                // Cristiano De Michele statanalysis.cpp Samples A-E generalized to arbitrary degree D >= 2
+                // Cycles fam 0..4: A (all real, sig=1), B (half cmplx + half real, sig=1),
+                // C (all cmplx pairs, sig=1), D (bimodal sig=1, sig2=1e6), E (all cmplx, sig=1e6)
+                const std::size_t fam = global_lane % 5;
+                const double sig = (fam == 4) ? 1e6 : 1.0;
+                const double sig2 = (fam == 3 || fam == 4) ? 1e6 : 1.0;
+                std::fill(rbuf.begin(), rbuf.end(), 0.0);
+                rbuf[0] = 1.0;
+                int cur_deg = 0;
+                auto mul_linear = [&](double r) {
+                    for (int k = cur_deg; k >= 0; --k) {
+                        rbuf[static_cast<std::size_t>(k + 1)] += rbuf[static_cast<std::size_t>(k)];
+                        rbuf[static_cast<std::size_t>(k)] *= (-r);
+                    }
+                    ++cur_deg;
+                };
+                auto mul_quad = [&](double re, double im) {
+                    const double a1 = -2.0 * re;
+                    const double a0 = re * re + im * im;
+                    for (int k = cur_deg; k >= 0; --k) {
+                        const double v = rbuf[static_cast<std::size_t>(k)];
+                        rbuf[static_cast<std::size_t>(k + 2)] += v;
+                        rbuf[static_cast<std::size_t>(k + 1)] += a1 * v;
+                        rbuf[static_cast<std::size_t>(k)] = a0 * v;
+                    }
+                    cur_deg += 2;
+                };
+                if (fam == 0) {
+                    for (int k = 0; k < deg; ++k) mul_linear(sig * (detail::rng_u01(rng) - 0.5));
+                } else if (fam == 1 || fam == 3) {
+                    int n_pairs = deg / 4;
+                    if (n_pairs < 1) n_pairs = 1;
+                    for (int p = 0; p < n_pairs; ++p) {
+                        mul_quad(sig2 * (detail::rng_u01(rng) - 0.5), sig2 * (detail::rng_u01(rng) - 0.5));
+                    }
+                    while (cur_deg < deg) mul_linear(sig * (detail::rng_u01(rng) - 0.5));
+                } else {
+                    const int n_pairs = deg / 2;
+                    for (int p = 0; p < n_pairs; ++p) {
+                        mul_quad(sig * (detail::rng_u01(rng) - 0.5), sig * (detail::rng_u01(rng) - 0.5));
+                    }
+                    if (cur_deg < deg) mul_linear(sig2 * (detail::rng_u01(rng) - 0.5));
                 }
             } else if (rec == "poly_gaussian_dense" || rec == "fp32_tier_a_24b") {
                 if (is_cmplx) {

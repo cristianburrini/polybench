@@ -823,6 +823,69 @@ def gen_aurentz_1_20(out_dir: Path, force: bool = False) -> None:
     )
 
 
+def gen_vp_clusters_mp(out_dir: Path, force: bool = False) -> None:
+    """Tier-C exact rational multiprecision cluster parity shard:
+      - Cristiano De Michele examples/accuracytest_vp.cpp CASO 20, 21, 22
+      - Cristiano De Michele examples/statanalysis.cpp Sample F generalized to D in {6, 8, 10, 12}
+    """
+    cases: List[Tuple[str, List[str]]] = []
+
+    def add_fracs(name: str, fracs: List[Fraction]) -> None:
+        cases.append((name, [f"{f.numerator}/{f.denominator}" for f in fracs]))
+
+    # CASO 20 (deg 21): 1e-15 + ten exact double real roots at 1000*(2k+1), k=0..9
+    c20_roots = [Fraction(1, 10**15)]
+    for k in range(10):
+        r = Fraction(1000 * (2 * k + 1))
+        c20_roots.extend([r, r])
+    add_fracs("vp_c20_ten_double_roots_d21", _poly_from_frac_roots_exact(c20_roots))
+
+    # CASO 21 (deg 20): 1e-15 + 19-fold cluster at 1000 + O(1e-18)
+    c21_roots = [Fraction(1, 10**15)] + [
+        Fraction(1000) + Fraction(i, 19 * 10**18) for i in range(19)
+    ]
+    add_fracs("vp_c21_19fold_pert1e18_d20", _poly_from_frac_roots_exact(c21_roots))
+
+    # CASO 22 (deg 51): 1e-15 + 25-fold cluster at 1000 + O(1e-32) + 25-fold cluster at 100000 + O(1e-32)
+    c22_roots = [Fraction(1, 10**15)]
+    c22_roots.extend(Fraction(1000) + Fraction(i, 25 * 10**32) for i in range(25))
+    c22_roots.extend(Fraction(100000) + Fraction(i, 25 * 10**32) for i in range(25))
+    add_fracs("vp_c22_dual_25fold_pert1e32_d51", _poly_from_frac_roots_exact(c22_roots))
+
+    # statanalysis.cpp Sample F (higher degrees D=6, 8, 10, 12):
+    # (D-1) roots clustered in [1000 - 5e-4, 1000 + 5e-4] + one tiny root 2^-48
+    rng = np.random.default_rng(20261216)
+    tiny_2m48 = Fraction(1, 2**48)
+    for deg in (6, 8, 10, 12):
+        for s_idx in range(4):
+            roots_f: List[Fraction] = [tiny_2m48]
+            for _ in range(deg - 1):
+                off_num = int(rng.integers(-500_000, 500_001))
+                roots_f.append(Fraction(1000) + Fraction(off_num, 10**9))
+            add_fracs(f"statanalysis_sample_f_d{deg:02d}_{s_idx}", _poly_from_frac_roots_exact(roots_f))
+
+    _write_shard_via_libmps(
+        out_dir,
+        dataset_id="poly_vp_clusters_mp",
+        coeffs_list=[c for _, c in cases],
+        kind="RAT",
+        bits=512,
+        emit_mp_hex=True,
+        case_names=[nm for nm, _ in cases],
+        force=force,
+        meta={
+            "summary": "Tier-C exact rational multiprecision cluster parity suite: accuracytest_vp.cpp Cases 20-22 (deg-21 ten double roots, deg-20 19-fold +-1e-18, deg-51 dual 25-fold +-1e-32) + statanalysis.cpp Sample F high-degree clusters (D=6, 8, 10, 12) solved at 512-bit MPSolve precision.",
+            "math_family": "vp_extreme_clusters",
+            "failure_modes_targeted": ["multiprecision_escalation", "extreme_multiplicity", "ultra_tight_cluster", "dual_25fold_cluster"],
+            "domain_tags": ["accuracytest_vp", "statanalysis_sample_f", "mpfr_tier3"],
+            "tags": ["general_poly", "multiprecision", "tier_c", "clusters", "mandatory"],
+            "multiplicity_max": 25,
+            "recommended_for": ["pr_gate", "nightly"],
+            "sampling_policy": "always_full",
+        },
+    )
+
+
 def gen_v3_gap_and_industry_shards(out_dir: Path, n_cmplx_nb: int = 2000) -> None:
     rng = np.random.default_rng(20261214)
 
@@ -1469,10 +1532,15 @@ def main() -> int:
     ap.add_argument("--n-near-biquad", type=int, default=4000)
     ap.add_argument("--n-complex", type=int, default=2000)
     ap.add_argument("--rebuild-aurentz", action="store_true")
+    ap.add_argument("--only-vp-clusters", action="store_true")
     args = ap.parse_args()
 
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    if args.only_vp_clusters:
+        gen_vp_clusters_mp(out, force=True)
+        print(f"\nGenerated poly_vp_clusters_mp.pbench in {out}")
+        return 0
     gen_toms_table1_26(out)
     gen_quartic_extreme_and_regressions(out)
     gen_quartic_samples_a_to_f(out, args.n_sample)
@@ -1480,10 +1548,11 @@ def main() -> int:
     gen_general_degree_and_certified(out)
     gen_warm_sequences(out)
     gen_aurentz_1_20(out, force=args.rebuild_aurentz)
+    gen_vp_clusters_mp(out, force=args.rebuild_aurentz)
     gen_v3_gap_and_industry_shards(out, n_cmplx_nb=args.n_complex)
     gen_v4_soak_shards(out)
     gen_v5_graphics_shards(out)
-    print(f"\nAll 51 public shards (datasets-v5) generated successfully in {out}")
+    print(f"\nAll 52 public shards generated successfully in {out}")
     return 0
 
 
