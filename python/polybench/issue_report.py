@@ -291,11 +291,12 @@ def resolve_solver_adapter(
         mod = _load_py_adapter_module("polypp_py_adapter", repo_root)
         if mod is None:
             raise RuntimeError("adapters/python/polypp_py_adapter.py not found for PolyppBatchAdapter")
+        nt = int(spec.extra.get("num_threads", 0 if bool(spec.extra.get("omp", True)) else 1))
         if _parse_eval_mode(spec.eval_mode) == EvalMode.REAL_ONLY:
-            return mod.PolyppRealOnlyAdapter(omp=bool(spec.extra.get("omp", True)))
+            return mod.PolyppRealOnlyAdapter(num_threads=nt)
         return mod.PolyppBatchAdapter(
             precision_bits=int(spec.extra.get("precision_bits", 53)),
-            omp=bool(spec.extra.get("omp", True)),
+            num_threads=nt,
             certified=bool(spec.extra.get("certified", False)),
         )
 

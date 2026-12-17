@@ -2,7 +2,9 @@
 // Copyright (c) 2026 polypp contributors
 //
 // polybench ISolverAdapter wrapping strictly the public polypp C11 Binary SDK
-// (<polypp/polypp_capi.h>). Zero private internal headers.
+// (<polypp/polypp_capi.h>). Zero private internal headers and zero OpenMP
+// dependency: multi-threaded modes partition SoA buffers across a reusable
+// C++17 std::thread worker pool using the zero-copy strided C11 ABI.
 
 #pragma once
 
@@ -11,14 +13,163 @@
 #include "market_omp_config.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <complex>
+#include <condition_variable>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <vector>
 
 namespace polypp_market {
+
+namespace detail {
+
+inline int default_mt_threads() noexcept {
+    const unsigned hc = std::thread::hardware_concurrency();
+    return hc > 0u ? static_cast<int>(hc) : 1;
+}
+
+// Lightweight reusable C++17 worker pool for zero-copy strided SoA dispatch.
+// Keeps dispatch overhead in the low-microsecond range for repeated benchmark
+// iterations without linking any OpenMP runtime.
+class StridedThreadPool {
+public:
+    static StridedThreadPool& instance() {
+        static StridedThreadPool pool;
+        return pool;
+    }
+
+    int num_threads() const noexcept { return total_threads_; }
+
+    template <typename Fn>
+    void parallel_slices(std::size_t n, std::size_t min_chunk, Fn&& fn) {
+        if (n == 0) return;
+        const std::size_t aligned_min = std::max<std::size_t>(8, ((min_chunk + 7u) / 8u) * 8u);
+        const std::size_t max_tasks = (n + aligned_min - 1u) / aligned_min;
+        const std::size_t n_tasks = std::min<std::size_t>(
+            static_cast<std::size_t>(total_threads_), max_tasks);
+        if (n_tasks <= 1u) {
+            fn(0u, n);
+            return;
+        }
+
+        // Compute 8-aligned slice boundaries for bit-exact 1T == NT parity.
+        const std::size_t raw_chunk = (n + n_tasks - 1u) / n_tasks;
+        const std::size_t chunk = ((raw_chunk + 7u) / 8u) * 8u;
+        std::vector<std::pair<std::size_t, std::size_t>> slices;
+        slices.reserve(n_tasks);
+        for (std::size_t s = 0; s < n; s += chunk) {
+            slices.emplace_back(s, std::min(chunk, n - s));
+        }
+        if (slices.size() <= 1u) {
+            fn(0u, n);
+            return;
+        }
+
+        std::unique_lock<std::mutex> call_lk(call_mtx_);
+        std::function<void(std::size_t, std::size_t)> task_fn =
+            [&fn](std::size_t s, std::size_t c) { fn(s, c); };
+        const std::size_t worker_tasks = slices.size() - 1u;
+
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            current_fn_ = &task_fn;
+            current_slices_ = &slices;
+            active_workers_ = worker_tasks;
+            pending_.store(worker_tasks, std::memory_order_release);
+            ++generation_;
+        }
+        cv_.notify_all();
+
+        // Calling thread executes slice 0 directly.
+        fn(slices[0].first, slices[0].second);
+
+        // Wait for worker slices 1..worker_tasks to complete.
+        std::unique_lock<std::mutex> lk(mtx_);
+        done_cv_.wait(lk, [this]() { return pending_.load(std::memory_order_acquire) == 0u; });
+        current_fn_ = nullptr;
+        current_slices_ = nullptr;
+    }
+
+private:
+    StridedThreadPool() {
+        total_threads_ = default_mt_threads();
+        const int workers = std::max(0, total_threads_ - 1);
+        threads_.reserve(static_cast<std::size_t>(workers));
+        for (int i = 0; i < workers; ++i) {
+            threads_.emplace_back([this, i]() { worker_loop(static_cast<std::size_t>(i)); });
+        }
+    }
+
+    ~StridedThreadPool() {
+        {
+            std::lock_guard<std::mutex> lk(mtx_);
+            stop_ = true;
+            ++generation_;
+        }
+        cv_.notify_all();
+        for (auto& t : threads_) {
+            if (t.joinable()) t.join();
+        }
+    }
+
+    void worker_loop(std::size_t worker_idx) {
+        std::uint64_t seen_gen = 0;
+        for (;;) {
+            std::function<void(std::size_t, std::size_t)>* fn_ptr = nullptr;
+            std::pair<std::size_t, std::size_t> slice{0, 0};
+            bool has_work = false;
+            {
+                std::unique_lock<std::mutex> lk(mtx_);
+                cv_.wait(lk, [this, seen_gen]() { return stop_ || generation_ != seen_gen; });
+                if (stop_) return;
+                seen_gen = generation_;
+                if (worker_idx < active_workers_ && current_fn_ && current_slices_) {
+                    fn_ptr = current_fn_;
+                    slice = (*current_slices_)[worker_idx + 1u];
+                    has_work = true;
+                }
+            }
+            if (has_work) {
+                (*fn_ptr)(slice.first, slice.second);
+                if (pending_.fetch_sub(1u, std::memory_order_acq_rel) == 1u) {
+                    std::lock_guard<std::mutex> lk(mtx_);
+                    done_cv_.notify_one();
+                }
+            }
+        }
+    }
+
+    int total_threads_ = 1;
+    std::mutex call_mtx_;
+    std::mutex mtx_;
+    std::condition_variable cv_;
+    std::condition_variable done_cv_;
+    bool stop_ = false;
+    std::uint64_t generation_ = 0;
+    std::size_t active_workers_ = 0;
+    std::atomic<std::size_t> pending_{0};
+    std::function<void(std::size_t, std::size_t)>* current_fn_ = nullptr;
+    const std::vector<std::pair<std::size_t, std::size_t>>* current_slices_ = nullptr;
+    std::vector<std::thread> threads_;
+};
+
+template <typename Fn>
+inline void dispatch_slices(std::size_t n, bool use_mt, Fn&& fn) {
+    if (!use_mt || n <= kMarketOmpChunk) {
+        fn(0u, n);
+        return;
+    }
+    StridedThreadPool::instance().parallel_slices(n, kMarketOmpChunk, std::forward<Fn>(fn));
+}
+
+} // namespace detail
 
 inline polybench::RootStatus map_sdk_status(std::uint8_t st) {
     if (st == POLYPP_ROOT_CERTIFIED || st == POLYPP_ROOT_ISOLATED) return polybench::RootStatus::ISOLATED;
@@ -37,14 +188,14 @@ public:
     PolyppSdkAdapter(int isa_id = POLYPP_ISA_AUTO,
                      int precision_bits = 53,
                      SdkMode mode = SdkMode::STANDARD,
-                     bool use_omp = false)
-        : isa_id_(isa_id), precision_bits_(precision_bits), mode_(mode), use_omp_(use_omp) {}
+                     bool use_mt = false)
+        : isa_id_(isa_id), precision_bits_(precision_bits), mode_(mode), use_mt_(use_mt) {}
 
     polybench::SolverMetadata metadata() const override {
         int maj = 0, min = 0, pat = 0;
         polypp_get_version(&maj, &min, &pat);
-        int has_avx2 = 0, has_fma = 0, has_omp = 0, max_thr = 1, max_deg = 64;
-        polypp_get_capabilities(&has_avx2, &has_fma, &has_omp, &max_thr, &max_deg);
+        int has_avx2 = 0, has_fma = 0, max_deg = 64;
+        polypp_get_capabilities(&has_avx2, &has_fma, &max_deg);
         (void)has_avx2; (void)has_fma; (void)max_deg;
 
         int eff_isa = (isa_id_ == POLYPP_ISA_AUTO) ? polypp_get_active_isa() : isa_id_;
@@ -52,7 +203,8 @@ public:
         const char* mode_tag = (mode_ == SdkMode::CERTIFIED) ? "certified-" :
                                (mode_ == SdkMode::DIAGNOSED) ? "diagnosed-" : "";
         const char* prec_tag = (precision_bits_ <= 24) ? "f32" : "f64";
-        const char* thr_tag  = (use_omp_ && has_omp) ? "-omp" : "-1t";
+        const int n_thr = use_mt_ ? detail::default_mt_threads() : 1;
+        const char* thr_tag = (use_mt_ && n_thr > 1) ? "-mt" : "-1t";
 
         polybench::SolverMetadata m;
         m.name = std::string("polypp-") + mode_tag + prec_tag + thr_tag;
@@ -61,7 +213,7 @@ public:
         }
         m.version = std::to_string(maj) + "." + std::to_string(min) + "." + std::to_string(pat);
         m.isa = isa_nm ? isa_nm : "auto";
-        m.threads = (use_omp_ && has_omp) ? std::max(1, max_thr) : 1;
+        m.threads = n_thr;
         m.coeff_type = (precision_bits_ <= 24) ? polybench::NumericType::FP32 : polybench::NumericType::FP64;
         m.precision_bits = precision_bits_;
         m.caps = polybench::CAP_COMPLEX_COEFFS | polybench::CAP_WARM_STATE;
@@ -176,20 +328,17 @@ public:
         if (precision_bits_ <= 24) {
             if (mode_ != SdkMode::STANDARD) return polybench::SolveStatus::UNSUPPORTED;
             if (req.is_complex) {
-                if (use_omp_) {
-                    polypp_solve_batch_cmplx_float_omp(D, N, cr_f32_.data(), ci_f32_.data(),
-                                                       re_f32_.data(), im_f32_.data(), kMarketOmpChunk);
-                } else {
-                    polypp_solve_batch_cmplx_float(D, N, cr_f32_.data(), ci_f32_.data(),
-                                                   re_f32_.data(), im_f32_.data());
-                }
+                detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                    polypp_solve_batch_cmplx_float_strided(
+                        D, c, cr_f32_.data() + s, ci_f32_.data() + s,
+                        re_f32_.data() + s, im_f32_.data() + s, N);
+                });
             } else {
                 auto fv = req.flat_view<float>();
-                if (use_omp_) {
-                    polypp_solve_batch_float_omp(D, N, fv.data, re_f32_.data(), im_f32_.data(), kMarketOmpChunk);
-                } else {
-                    polypp_solve_batch_float(D, N, fv.data, re_f32_.data(), im_f32_.data());
-                }
+                detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                    polypp_solve_batch_float_strided(
+                        D, c, fv.data + s, re_f32_.data() + s, im_f32_.data() + s, N);
+                });
             }
             for (std::size_t j = 0; j < N; ++j) {
                 auto* dst = resp.poly_roots(j);
@@ -202,34 +351,59 @@ public:
 
         // Diagnosed DD-106 path
         if (mode_ == SdkMode::DIAGNOSED) {
-            polypp_options_t opts;
-            polypp_options_init(&opts);
-            opts.rel_tol = req.options.rel_tol;
-            opts.abs_tol = req.options.abs_tol;
-            opts.num_threads = use_omp_ ? 0 : 1;
-
-            polypp_diagnostics_t diag;
-            polypp_diagnostics_init(&diag);
-            diag.radii_soa = rad_.data();
-            diag.cond_soa = cond_.data();
-            diag.berr_soa = berr_.data();
-            diag.cluster_ids_soa = cid_.data();
-            diag.root_status_soa = st_.data();
-            diag.effective_degree = eff_deg_.data();
-            diag.lane_status = lane_st_.data();
-
+            std::atomic<std::size_t> total_escalated{0};
             if (req.is_complex) {
-                polypp_solve_batch_diagnosed_cmplx_double(D, N, cr_.data(), ci_.data(),
-                                                          re_.data(), im_.data(), &opts, &diag);
+                detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                    polypp_options_t opts;
+                    polypp_options_init(&opts);
+                    opts.rel_tol = req.options.rel_tol;
+                    opts.abs_tol = req.options.abs_tol;
+                    opts.row_stride = N;
+
+                    polypp_diagnostics_t diag;
+                    polypp_diagnostics_init(&diag);
+                    diag.radii_soa = rad_.data() + s;
+                    diag.cond_soa = cond_.data() + s;
+                    diag.berr_soa = berr_.data() + s;
+                    diag.cluster_ids_soa = cid_.data() + s;
+                    diag.root_status_soa = st_.data() + s;
+                    diag.effective_degree = eff_deg_.data() + s;
+                    diag.lane_status = lane_st_.data() + s;
+
+                    polypp_solve_batch_diagnosed_cmplx_double(
+                        D, c, cr_.data() + s, ci_.data() + s,
+                        re_.data() + s, im_.data() + s, &opts, &diag);
+                    total_escalated.fetch_add(diag.escalated_count, std::memory_order_relaxed);
+                });
             } else {
                 auto fv = req.flat_view<double>();
-                polypp_solve_batch_diagnosed_double(D, N, fv.data, re_.data(), im_.data(), &opts, &diag);
+                detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                    polypp_options_t opts;
+                    polypp_options_init(&opts);
+                    opts.rel_tol = req.options.rel_tol;
+                    opts.abs_tol = req.options.abs_tol;
+                    opts.row_stride = N;
+
+                    polypp_diagnostics_t diag;
+                    polypp_diagnostics_init(&diag);
+                    diag.radii_soa = rad_.data() + s;
+                    diag.cond_soa = cond_.data() + s;
+                    diag.berr_soa = berr_.data() + s;
+                    diag.cluster_ids_soa = cid_.data() + s;
+                    diag.root_status_soa = st_.data() + s;
+                    diag.effective_degree = eff_deg_.data() + s;
+                    diag.lane_status = lane_st_.data() + s;
+
+                    polypp_solve_batch_diagnosed_double(
+                        D, c, fv.data + s, re_.data() + s, im_.data() + s, &opts, &diag);
+                    total_escalated.fetch_add(diag.escalated_count, std::memory_order_relaxed);
+                });
             }
             resp.set_flat_roots_soa(re_.data(), im_.data());
             resp.has_certification = true;
             resp.has_diagnostics = true;
             resp.has_dd_escalated = true;
-            resp.dd_escalated_polys = diag.escalated_count;
+            resp.dd_escalated_polys = total_escalated.load(std::memory_order_relaxed);
             for (std::size_t j = 0; j < N; ++j) {
                 const std::size_t r0 = resp.root_offsets[j];
                 for (std::size_t r = 0; r < Du; ++r) {
@@ -245,37 +419,29 @@ public:
 
         // Certified DD-106 path
         if (mode_ == SdkMode::CERTIFIED) {
-            std::size_t esc = 0;
+            std::atomic<std::size_t> esc{0};
             if (req.is_complex) {
-                if (use_omp_) {
-                    esc = polypp_solve_batch_certified_cmplx_double_omp(
-                        D, N, cr_.data(), ci_.data(), re_.data(), im_.data(),
-                        rad_.data(), cid_.data(), st_.data(),
-                        req.options.rel_tol, req.options.abs_tol, 1, kMarketOmpChunk);
-                } else {
-                    esc = polypp_solve_batch_certified_cmplx_double(
-                        D, N, cr_.data(), ci_.data(), re_.data(), im_.data(),
-                        rad_.data(), cid_.data(), st_.data(),
-                        req.options.rel_tol, req.options.abs_tol, 1);
-                }
+                detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                    const std::size_t local = polypp_solve_batch_certified_cmplx_double_strided(
+                        D, c, cr_.data() + s, ci_.data() + s, re_.data() + s, im_.data() + s,
+                        rad_.data() + s, cid_.data() + s, st_.data() + s,
+                        req.options.rel_tol, req.options.abs_tol, 1, N);
+                    esc.fetch_add(local, std::memory_order_relaxed);
+                });
             } else {
                 auto fv = req.flat_view<double>();
-                if (use_omp_) {
-                    esc = polypp_solve_batch_certified_double_omp(
-                        D, N, fv.data, re_.data(), im_.data(),
-                        rad_.data(), cid_.data(), st_.data(),
-                        req.options.rel_tol, req.options.abs_tol, 1, kMarketOmpChunk);
-                } else {
-                    esc = polypp_solve_batch_certified_double(
-                        D, N, fv.data, re_.data(), im_.data(),
-                        rad_.data(), cid_.data(), st_.data(),
-                        req.options.rel_tol, req.options.abs_tol, 1);
-                }
+                detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                    const std::size_t local = polypp_solve_batch_certified_double_strided(
+                        D, c, fv.data + s, re_.data() + s, im_.data() + s,
+                        rad_.data() + s, cid_.data() + s, st_.data() + s,
+                        req.options.rel_tol, req.options.abs_tol, 1, N);
+                    esc.fetch_add(local, std::memory_order_relaxed);
+                });
             }
             resp.set_flat_roots_soa(re_.data(), im_.data());
             resp.has_certification = true;
             resp.has_dd_escalated = true;
-            resp.dd_escalated_polys = esc;
+            resp.dd_escalated_polys = esc.load(std::memory_order_relaxed);
             for (std::size_t j = 0; j < N; ++j) {
                 const std::size_t r0 = resp.root_offsets[j];
                 for (std::size_t r = 0; r < Du; ++r) {
@@ -302,68 +468,63 @@ public:
                         }
                     }
                     if (t == 0) {
-                        if (use_omp_) {
-                            polypp_solve_batch_cmplx_double_omp(D, L, step_cr_.data(), step_ci_.data(),
-                                                                re_.data(), im_.data(), kMarketOmpChunk);
-                        } else {
-                            polypp_solve_batch_cmplx_double(D, L, step_cr_.data(), step_ci_.data(),
-                                                            re_.data(), im_.data());
-                        }
+                        detail::dispatch_slices(L, use_mt_, [&](std::size_t s, std::size_t c) {
+                            polypp_solve_batch_cmplx_double_strided(
+                                D, c, step_cr_.data() + s, step_ci_.data() + s,
+                                re_.data() + s, im_.data() + s, L);
+                        });
                         std::copy_n(re_.data(), Du * L, hre_.data());
                         std::copy_n(im_.data(), Du * L, him_.data());
                         std::fill(hvalid_.begin(), hvalid_.end(), static_cast<std::uint8_t>(1));
                         std::fill(hits_.begin(), hits_.end(), static_cast<std::uint8_t>(0));
                     } else {
-                        std::size_t nhits = use_omp_
-                            ? polypp_try_solve_batch_warm_cmplx_double_omp(
-                                  D, L, step_cr_.data(), step_ci_.data(), re_.data(), im_.data(),
-                                  hre_.data(), him_.data(), hvalid_.data(), hits_.data(), 12, 1e-12, kMarketOmpChunk)
-                            : polypp_try_solve_batch_warm_cmplx_double(
-                                  D, L, step_cr_.data(), step_ci_.data(), re_.data(), im_.data(),
-                                  hre_.data(), him_.data(), hvalid_.data(), hits_.data(), 12, 1e-12);
-                        if (nhits < L) {
-                            if (use_omp_) {
-                                polypp_solve_batch_warm_cmplx_double_omp(
-                                    D, L, step_cr_.data(), step_ci_.data(), re_.data(), im_.data(),
-                                    hre_.data(), him_.data(), hvalid_.data(), 12, 1e-12, kMarketOmpChunk);
-                            } else {
-                                polypp_solve_batch_warm_cmplx_double(
-                                    D, L, step_cr_.data(), step_ci_.data(), re_.data(), im_.data(),
-                                    hre_.data(), him_.data(), hvalid_.data(), 12, 1e-12);
-                            }
+                        std::atomic<std::size_t> nhits{0};
+                        detail::dispatch_slices(L, use_mt_, [&](std::size_t s, std::size_t c) {
+                            const std::size_t h = polypp_try_solve_batch_warm_cmplx_double_strided(
+                                D, c, step_cr_.data() + s, step_ci_.data() + s,
+                                re_.data() + s, im_.data() + s,
+                                hre_.data() + s, him_.data() + s,
+                                hvalid_.data() + s, hits_.data() + s, 12, 1e-12, L);
+                            nhits.fetch_add(h, std::memory_order_relaxed);
+                        });
+                        if (nhits.load(std::memory_order_relaxed) < L) {
+                            detail::dispatch_slices(L, use_mt_, [&](std::size_t s, std::size_t c) {
+                                polypp_solve_batch_warm_cmplx_double_strided(
+                                    D, c, step_cr_.data() + s, step_ci_.data() + s,
+                                    re_.data() + s, im_.data() + s,
+                                    hre_.data() + s, him_.data() + s,
+                                    hvalid_.data() + s, 12, 1e-12, L);
+                            });
                         }
                     }
                     resp.set_step_roots_soa(t, re_.data(), im_.data(), hits_.data());
                 } else {
                     auto sv = req.step_view<double>(t);
                     if (t == 0) {
-                        if (use_omp_) {
-                            polypp_solve_batch_double_omp(D, L, sv.data, re_.data(), im_.data(), kMarketOmpChunk);
-                        } else {
-                            polypp_solve_batch_double(D, L, sv.data, re_.data(), im_.data());
-                        }
+                        detail::dispatch_slices(L, use_mt_, [&](std::size_t s, std::size_t c) {
+                            polypp_solve_batch_double_strided(
+                                D, c, sv.data + s, re_.data() + s, im_.data() + s, L);
+                        });
                         std::copy_n(re_.data(), Du * L, hre_.data());
                         std::copy_n(im_.data(), Du * L, him_.data());
                         std::fill(hvalid_.begin(), hvalid_.end(), static_cast<std::uint8_t>(1));
                         std::fill(hits_.begin(), hits_.end(), static_cast<std::uint8_t>(0));
                     } else {
-                        std::size_t nhits = use_omp_
-                            ? polypp_try_solve_batch_warm_double_omp(
-                                  D, L, sv.data, re_.data(), im_.data(),
-                                  hre_.data(), him_.data(), hvalid_.data(), hits_.data(), 12, 1e-12, kMarketOmpChunk)
-                            : polypp_try_solve_batch_warm_double(
-                                  D, L, sv.data, re_.data(), im_.data(),
-                                  hre_.data(), him_.data(), hvalid_.data(), hits_.data(), 12, 1e-12);
-                        if (nhits < L) {
-                            if (use_omp_) {
-                                polypp_solve_batch_warm_double_omp(
-                                    D, L, sv.data, re_.data(), im_.data(),
-                                    hre_.data(), him_.data(), hvalid_.data(), 12, 1e-12, kMarketOmpChunk);
-                            } else {
-                                polypp_solve_batch_warm_double(
-                                    D, L, sv.data, re_.data(), im_.data(),
-                                    hre_.data(), him_.data(), hvalid_.data(), 12, 1e-12);
-                            }
+                        std::atomic<std::size_t> nhits{0};
+                        detail::dispatch_slices(L, use_mt_, [&](std::size_t s, std::size_t c) {
+                            const std::size_t h = polypp_try_solve_batch_warm_double_strided(
+                                D, c, sv.data + s, re_.data() + s, im_.data() + s,
+                                hre_.data() + s, him_.data() + s,
+                                hvalid_.data() + s, hits_.data() + s, 12, 1e-12, L);
+                            nhits.fetch_add(h, std::memory_order_relaxed);
+                        });
+                        if (nhits.load(std::memory_order_relaxed) < L) {
+                            detail::dispatch_slices(L, use_mt_, [&](std::size_t s, std::size_t c) {
+                                polypp_solve_batch_warm_double_strided(
+                                    D, c, sv.data + s, re_.data() + s, im_.data() + s,
+                                    hre_.data() + s, him_.data() + s,
+                                    hvalid_.data() + s, 12, 1e-12, L);
+                            });
                         }
                     }
                     resp.set_step_roots_soa(t, re_.data(), im_.data(), hits_.data());
@@ -374,18 +535,16 @@ public:
 
         // Standard cold FP64 path
         if (req.is_complex) {
-            if (use_omp_) {
-                polypp_solve_batch_cmplx_double_omp(D, N, cr_.data(), ci_.data(), re_.data(), im_.data(), kMarketOmpChunk);
-            } else {
-                polypp_solve_batch_cmplx_double(D, N, cr_.data(), ci_.data(), re_.data(), im_.data());
-            }
+            detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                polypp_solve_batch_cmplx_double_strided(
+                    D, c, cr_.data() + s, ci_.data() + s, re_.data() + s, im_.data() + s, N);
+            });
         } else {
             auto fv = req.flat_view<double>();
-            if (use_omp_) {
-                polypp_solve_batch_double_omp(D, N, fv.data, re_.data(), im_.data(), kMarketOmpChunk);
-            } else {
-                polypp_solve_batch_double(D, N, fv.data, re_.data(), im_.data());
-            }
+            detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                polypp_solve_batch_double_strided(
+                    D, c, fv.data + s, re_.data() + s, im_.data() + s, N);
+            });
         }
         resp.set_flat_roots_soa(re_.data(), im_.data());
         return polybench::SolveStatus::OK;
@@ -418,7 +577,6 @@ private:
             polypp_options_init(&opts);
             opts.rel_tol = req.options.rel_tol;
             opts.abs_tol = req.options.abs_tol;
-            opts.num_threads = 1;
             polypp_diagnostics_t diag;
             polypp_diagnostics_init(&diag);
             diag.radii_soa = rad.data();
@@ -472,7 +630,7 @@ private:
     int isa_id_;
     int precision_bits_;
     SdkMode mode_;
-    bool use_omp_;
+    bool use_mt_;
     std::vector<double> re_, im_, cr_, ci_, step_cr_, step_ci_;
     std::vector<float> re_f32_, im_f32_, cr_f32_, ci_f32_;
     std::vector<double> rad_, cond_, berr_;
@@ -485,21 +643,22 @@ private:
 
 class PolyppSdkRealOnlyAdapter : public polybench::ISolverAdapter {
 public:
-    explicit PolyppSdkRealOnlyAdapter(bool use_omp = true) : use_omp_(use_omp) {}
+    explicit PolyppSdkRealOnlyAdapter(bool use_mt = true) : use_mt_(use_mt) {}
 
     polybench::SolverMetadata metadata() const override {
         int maj = 0, min = 0, pat = 0;
         polypp_get_version(&maj, &min, &pat);
-        int has_avx2 = 0, has_fma = 0, has_omp = 0, max_thr = 1, max_deg = 64;
-        polypp_get_capabilities(&has_avx2, &has_fma, &has_omp, &max_thr, &max_deg);
+        int has_avx2 = 0, has_fma = 0, max_deg = 64;
+        polypp_get_capabilities(&has_avx2, &has_fma, &max_deg);
         (void)has_avx2; (void)has_fma; (void)max_deg;
         const char* isa_nm = polypp_isa_name(polypp_get_active_isa());
+        const int n_thr = use_mt_ ? detail::default_mt_threads() : 1;
 
         polybench::SolverMetadata m;
-        m.name = std::string("polypp-realonly-f64-") + ((use_omp_ && has_omp) ? "omp" : "1t");
+        m.name = std::string("polypp-realonly-f64-") + ((use_mt_ && n_thr > 1) ? "mt" : "1t");
         m.version = std::to_string(maj) + "." + std::to_string(min) + "." + std::to_string(pat);
         m.isa = isa_nm ? isa_nm : "auto";
-        m.threads = (use_omp_ && has_omp) ? std::max(1, max_thr) : 1;
+        m.threads = n_thr;
         m.coeff_type = polybench::NumericType::FP64;
         m.precision_bits = 53;
         m.caps = polybench::CAP_REAL_ONLY;
@@ -518,17 +677,14 @@ public:
         if (req.degree <= 0 || req.is_complex) return polybench::SolveStatus::UNSUPPORTED;
         polypp_set_active_isa(POLYPP_ISA_AUTO);
         auto fv = req.flat_view<double>();
-        if (use_omp_) {
-            polypp_solve_batch_real_double_omp(req.degree, req.num_polys, fv.data,
-                                               real_roots_.data(), nreal_.data(), kMarketOmpChunk);
-        } else {
-            polypp_solve_batch_real_double(req.degree, req.num_polys, fv.data,
-                                           real_roots_.data(), nreal_.data());
-        }
+        const std::size_t N = req.num_polys;
+        detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+            polypp_solve_batch_real_double_strided(
+                req.degree, c, fv.data + s, real_roots_.data() + s, nreal_.data() + s, N);
+        });
         resp.has_nreal = true;
         resp.nreal = nreal_;
         const std::size_t Du = static_cast<std::size_t>(req.degree);
-        const std::size_t N = req.num_polys;
         for (std::size_t j = 0; j < N; ++j) {
             auto* dst = resp.poly_roots(j);
             const int nr = std::clamp(nreal_[j], 0, req.degree);
@@ -539,7 +695,7 @@ public:
     }
 
 private:
-    bool use_omp_;
+    bool use_mt_;
     std::vector<double> real_roots_;
     std::vector<int> nreal_;
 };
@@ -548,22 +704,23 @@ private:
 template <typename T>
 class PolyppSdkIntervalAdapter : public polybench::ISolverAdapter {
 public:
-    explicit PolyppSdkIntervalAdapter(bool use_omp = true) : use_omp_(use_omp) {}
+    explicit PolyppSdkIntervalAdapter(bool use_mt = true) : use_mt_(use_mt) {}
 
     polybench::SolverMetadata metadata() const override {
         int maj = 0, min = 0, pat = 0;
         polypp_get_version(&maj, &min, &pat);
-        int has_avx2 = 0, has_fma = 0, has_omp = 0, max_thr = 1, max_deg = 64;
-        polypp_get_capabilities(&has_avx2, &has_fma, &has_omp, &max_thr, &max_deg);
+        int has_avx2 = 0, has_fma = 0, max_deg = 64;
+        polypp_get_capabilities(&has_avx2, &has_fma, &max_deg);
         (void)has_avx2; (void)has_fma; (void)max_deg;
         const char* isa_nm = polypp_isa_name(polypp_get_active_isa());
+        const int n_thr = use_mt_ ? detail::default_mt_threads() : 1;
 
         polybench::SolverMetadata m;
         const std::string ptag = std::is_same_v<T, float> ? "f32" : "f64";
-        m.name = "polypp-interval-" + ptag + ((use_omp_ && has_omp) ? "-omp" : "-1t");
+        m.name = "polypp-interval-" + ptag + ((use_mt_ && n_thr > 1) ? "-mt" : "-1t");
         m.version = std::to_string(maj) + "." + std::to_string(min) + "." + std::to_string(pat);
         m.isa = isa_nm ? isa_nm : "auto";
-        m.threads = (use_omp_ && has_omp) ? std::max(1, max_thr) : 1;
+        m.threads = n_thr;
         m.coeff_type = std::is_same_v<T, float> ? polybench::NumericType::FP32 : polybench::NumericType::FP64;
         m.precision_bits = std::is_same_v<T, float> ? 24 : 53;
         m.caps = polybench::CAP_REAL_ONLY | polybench::CAP_INTERVAL;
@@ -588,29 +745,31 @@ public:
         if (req.degree <= 0 || req.is_complex) return polybench::SolveStatus::UNSUPPORTED;
         polypp_set_active_isa(POLYPP_ISA_AUTO);
         auto fv = req.flat_view<T>();
-        polypp_options_t opts;
-        polypp_options_init(&opts);
-        opts.num_threads = use_omp_ ? 0 : 1;
-        opts.min_chunk = kMarketOmpChunk;
-        const polypp_options_t* opts_ptr = use_omp_ ? &opts : nullptr;
-        const T* tmin_p = is_unit_ ? nullptr : tmin_.data();
-        const T* tmax_p = is_unit_ ? nullptr : tmax_.data();
+        const std::size_t N = req.num_polys;
+        const T* tmin_base = is_unit_ ? nullptr : tmin_.data();
+        const T* tmax_base = is_unit_ ? nullptr : tmax_.data();
 
-        if constexpr (std::is_same_v<T, float>) {
-            polypp_solve_batch_interval_float(
-                req.degree, req.num_polys, fv.data, tmin_p, tmax_p,
-                real_roots_.data(), nreal_.data(), opts_ptr);
-        } else {
-            polypp_solve_batch_interval_double(
-                req.degree, req.num_polys, fv.data, tmin_p, tmax_p,
-                real_roots_.data(), nreal_.data(), opts_ptr);
-        }
+        detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+            polypp_options_t opts;
+            polypp_options_init(&opts);
+            opts.row_stride = N;
+            const T* tmin_p = tmin_base ? (tmin_base + s) : nullptr;
+            const T* tmax_p = tmax_base ? (tmax_base + s) : nullptr;
+            if constexpr (std::is_same_v<T, float>) {
+                polypp_solve_batch_interval_float(
+                    req.degree, c, fv.data + s, tmin_p, tmax_p,
+                    real_roots_.data() + s, nreal_.data() + s, &opts);
+            } else {
+                polypp_solve_batch_interval_double(
+                    req.degree, c, fv.data + s, tmin_p, tmax_p,
+                    real_roots_.data() + s, nreal_.data() + s, &opts);
+            }
+        });
 
         resp.has_nreal = true;
         resp.has_interval_roots = true;
         resp.nreal = nreal_;
         const std::size_t Du = static_cast<std::size_t>(req.degree);
-        const std::size_t N = req.num_polys;
         for (std::size_t j = 0; j < N; ++j) {
             auto* dst = resp.poly_roots(j);
             const int nr = std::clamp(nreal_[j], 0, req.degree);
@@ -623,7 +782,7 @@ public:
     }
 
 private:
-    bool use_omp_;
+    bool use_mt_;
     bool is_unit_ = true;
     std::vector<T> real_roots_, tmin_, tmax_;
     std::vector<int> nreal_;
@@ -632,22 +791,23 @@ private:
 template <typename T>
 class PolyppSdkFirstRootAdapter : public polybench::ISolverAdapter {
 public:
-    explicit PolyppSdkFirstRootAdapter(bool use_omp = true) : use_omp_(use_omp) {}
+    explicit PolyppSdkFirstRootAdapter(bool use_mt = true) : use_mt_(use_mt) {}
 
     polybench::SolverMetadata metadata() const override {
         int maj = 0, min = 0, pat = 0;
         polypp_get_version(&maj, &min, &pat);
-        int has_avx2 = 0, has_fma = 0, has_omp = 0, max_thr = 1, max_deg = 64;
-        polypp_get_capabilities(&has_avx2, &has_fma, &has_omp, &max_thr, &max_deg);
+        int has_avx2 = 0, has_fma = 0, max_deg = 64;
+        polypp_get_capabilities(&has_avx2, &has_fma, &max_deg);
         (void)has_avx2; (void)has_fma; (void)max_deg;
         const char* isa_nm = polypp_isa_name(polypp_get_active_isa());
+        const int n_thr = use_mt_ ? detail::default_mt_threads() : 1;
 
         polybench::SolverMetadata m;
         const std::string ptag = std::is_same_v<T, float> ? "f32" : "f64";
-        m.name = "polypp-firstroot-" + ptag + ((use_omp_ && has_omp) ? "-omp" : "-1t");
+        m.name = "polypp-firstroot-" + ptag + ((use_mt_ && n_thr > 1) ? "-mt" : "-1t");
         m.version = std::to_string(maj) + "." + std::to_string(min) + "." + std::to_string(pat);
         m.isa = isa_nm ? isa_nm : "auto";
-        m.threads = (use_omp_ && has_omp) ? std::max(1, max_thr) : 1;
+        m.threads = n_thr;
         m.coeff_type = std::is_same_v<T, float> ? polybench::NumericType::FP32 : polybench::NumericType::FP64;
         m.precision_bits = std::is_same_v<T, float> ? 24 : 53;
         m.caps = polybench::CAP_REAL_ONLY | polybench::CAP_INTERVAL | polybench::CAP_FIRST_ROOT;
@@ -671,47 +831,44 @@ public:
         if (req.degree <= 0 || req.is_complex) return polybench::SolveStatus::UNSUPPORTED;
         polypp_set_active_isa(POLYPP_ISA_AUTO);
         auto fv = req.flat_view<T>();
-        polypp_options_t opts;
-        polypp_options_init(&opts);
-        opts.num_threads = use_omp_ ? 0 : 1;
-        opts.min_chunk = kMarketOmpChunk;
-        const polypp_options_t* opts_ptr = use_omp_ ? &opts : nullptr;
-        const T* tmin_p = is_unit_ ? nullptr : tmin_.data();
-        const T* tmax_p = is_unit_ ? nullptr : tmax_.data();
+        const std::size_t N = req.num_polys;
+        const T* tmin_base = is_unit_ ? nullptr : tmin_.data();
+        const T* tmax_base = is_unit_ ? nullptr : tmax_.data();
 
         resp.has_first_root = true;
         if constexpr (std::is_same_v<T, float>) {
-            polypp_solve_batch_first_root_float(
-                req.degree, req.num_polys, fv.data, tmin_p, tmax_p,
-                first_root_.data(), resp.hit_mask.data(), opts_ptr);
-            const std::size_t N = req.num_polys;
-#if defined(POLYPP_BENCH_HAS_OMP) && defined(_OPENMP)
-            if (use_omp_ && N >= 2048) {
-#pragma omp parallel for schedule(static)
-                for (std::ptrdiff_t j = 0; j < static_cast<std::ptrdiff_t>(N); ++j) {
-                    const std::size_t jj = static_cast<std::size_t>(j);
-                    resp.first_root[jj] = resp.hit_mask[jj]
-                        ? static_cast<double>(first_root_[jj])
+            detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                polypp_options_t opts;
+                polypp_options_init(&opts);
+                opts.row_stride = N;
+                const T* tmin_p = tmin_base ? (tmin_base + s) : nullptr;
+                const T* tmax_p = tmax_base ? (tmax_base + s) : nullptr;
+                polypp_solve_batch_first_root_float(
+                    req.degree, c, fv.data + s, tmin_p, tmax_p,
+                    first_root_.data() + s, resp.hit_mask.data() + s, &opts);
+                for (std::size_t j = s; j < s + c; ++j) {
+                    resp.first_root[j] = resp.hit_mask[j]
+                        ? static_cast<double>(first_root_[j])
                         : std::numeric_limits<double>::quiet_NaN();
                 }
-                return polybench::SolveStatus::OK;
-            }
-#endif
-            for (std::size_t j = 0; j < N; ++j) {
-                resp.first_root[j] = resp.hit_mask[j]
-                    ? static_cast<double>(first_root_[j])
-                    : std::numeric_limits<double>::quiet_NaN();
-            }
+            });
         } else {
-            polypp_solve_batch_first_root_double(
-                req.degree, req.num_polys, fv.data, tmin_p, tmax_p,
-                resp.first_root.data(), resp.hit_mask.data(), opts_ptr);
+            detail::dispatch_slices(N, use_mt_, [&](std::size_t s, std::size_t c) {
+                polypp_options_t opts;
+                polypp_options_init(&opts);
+                opts.row_stride = N;
+                const T* tmin_p = tmin_base ? (tmin_base + s) : nullptr;
+                const T* tmax_p = tmax_base ? (tmax_base + s) : nullptr;
+                polypp_solve_batch_first_root_double(
+                    req.degree, c, fv.data + s, tmin_p, tmax_p,
+                    resp.first_root.data() + s, resp.hit_mask.data() + s, &opts);
+            });
         }
         return polybench::SolveStatus::OK;
     }
 
 private:
-    bool use_omp_;
+    bool use_mt_;
     bool is_unit_ = true;
     std::vector<T> first_root_, tmin_, tmax_;
 };

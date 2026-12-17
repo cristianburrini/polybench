@@ -294,7 +294,7 @@ def build_workbench_notebook() -> Path:
             "try:\n"
             "    import polypp  # noqa: F401\n"
             "    from adapters.python.polypp_py_adapter import PolyppBatchAdapter\n"
-            "    adapters.append(PolyppBatchAdapter(precision_bits=53, omp=True))\n"
+            "    adapters.append(PolyppBatchAdapter(precision_bits=53, num_threads=0))\n"
             "    print('Detected optional polypp wheel -> added to comparison')\n"
             "except ImportError:\n"
             "    pass\n\n"

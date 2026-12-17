@@ -9,6 +9,21 @@ import polybench as pb
 import polypp
 
 
+def _resolve_num_threads(num_threads: int, omp: bool | None) -> int:
+    if omp is not None:
+        return 0 if omp else 1
+    return int(num_threads)
+
+
+def _reported_threads(num_threads: int) -> int:
+    if num_threads == 0:
+        fn = getattr(polypp, "get_num_threads", None)
+        if callable(fn):
+            return int(fn())
+        return int(polypp.capabilities().get("max_threads", 1))
+    return max(1, int(num_threads))
+
+
 class PolyppBatchAdapter(pb.SolverAdapter):
     """Unified multi-lane adapter wrapping released `polypp`
     (cold real/complex, warm real/complex, certified DD-106, diagnosed DD-106, FP32)."""
@@ -17,12 +32,13 @@ class PolyppBatchAdapter(pb.SolverAdapter):
         self,
         *,
         precision_bits: int = 53,
-        omp: bool = True,
+        num_threads: int = 0,
+        omp: bool | None = None,
         certified: bool = False,
         diagnosed: bool = False,
     ) -> None:
         self._precision_bits = precision_bits
-        self._omp = omp
+        self._num_threads = _resolve_num_threads(num_threads, omp)
         self._certified = certified
         self._diagnosed = diagnosed
 
@@ -43,7 +59,7 @@ class PolyppBatchAdapter(pb.SolverAdapter):
             name=name,
             version=str(getattr(polypp, "__version__", "2.0.0")),
             isa=str(caps_info.get("active_isa", "auto")),
-            threads=int(caps_info.get("max_threads", 1)) if self._omp else 1,
+            threads=_reported_threads(self._num_threads),
             coeff_type=pb.NumericType.FP32 if is_f32 else pb.NumericType.FP64,
             precision_bits=24 if is_f32 else 53,
             caps=cap_mask,
@@ -95,12 +111,12 @@ class PolyppBatchAdapter(pb.SolverAdapter):
                             if req.is_complex:
                                 res = polypp.solve_batch_cmplx_certified(
                                     c_col, order="ascending",
-                                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, omp=False,
+                                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, num_threads=1,
                                 )
                             else:
                                 res = polypp.solve_batch_certified(
                                     c_col, order="ascending",
-                                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, omp=False,
+                                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, num_threads=1,
                                 )
                             resp.roots[idx] = res.roots[0]
                             resp.radii[idx] = res.radii[0]
@@ -113,16 +129,15 @@ class PolyppBatchAdapter(pb.SolverAdapter):
             if self._precision_bits < 53:
                 return pb.SolveStatus.UNSUPPORTED
             fv = req.flat_view()
-            n_threads = 0 if self._omp else 1
             if req.is_complex:
                 res = polypp.solve_batch_cmplx_diagnosed(
                     fv, order="ascending",
-                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, num_threads=n_threads,
+                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, num_threads=self._num_threads,
                 )
             else:
                 res = polypp.solve_batch_diagnosed(
                     fv, order="ascending",
-                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, num_threads=n_threads,
+                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, num_threads=self._num_threads,
                 )
             resp.set_flat_certified(
                 res.roots, res.radii, res.cluster_ids, self._map_status_to_polybench(res.status)
@@ -138,12 +153,12 @@ class PolyppBatchAdapter(pb.SolverAdapter):
             if req.is_complex:
                 res = polypp.solve_batch_cmplx_certified(
                     fv, order="ascending",
-                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, omp=self._omp,
+                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, num_threads=self._num_threads,
                 )
             else:
                 res = polypp.solve_batch_certified(
                     fv, order="ascending",
-                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, omp=self._omp,
+                    rel_tol=req.options.rel_tol, abs_tol=req.options.abs_tol, num_threads=self._num_threads,
                 )
             resp.set_flat_certified(
                 res.roots, res.radii, res.cluster_ids, self._map_status_to_polybench(res.status)
@@ -156,27 +171,29 @@ class PolyppBatchAdapter(pb.SolverAdapter):
                 sv = req.step_view(t)
                 if t == 0:
                     if req.is_complex:
-                        roots_t = polypp.solve_batch_cmplx(sv, order="ascending", omp=self._omp)
+                        roots_t = polypp.solve_batch_cmplx(sv, order="ascending", num_threads=self._num_threads)
                     else:
-                        roots_t = polypp.solve_batch(sv, order="ascending", omp=self._omp)
+                        roots_t = polypp.solve_batch(sv, order="ascending", num_threads=self._num_threads)
                     hints.re[...] = roots_t.real.T
                     hints.im[...] = roots_t.imag.T
                     hints.valid[...] = 1
                     resp.set_step_roots(t, roots_t, warm_hits=np.zeros(req.num_lanes, dtype=np.uint8))
                 else:
                     roots_t, hit_mask_t, nhits = polypp.try_solve_batch_warm(
-                        sv, hints, order="ascending", omp=self._omp
+                        sv, hints, order="ascending", num_threads=self._num_threads
                     )
                     if nhits < req.num_lanes:
-                        roots_t, _ = polypp.solve_batch_warm(sv, hints, order="ascending", omp=self._omp)
+                        roots_t, _ = polypp.solve_batch_warm(
+                            sv, hints, order="ascending", num_threads=self._num_threads
+                        )
                     resp.set_step_roots(t, roots_t, warm_hits=hit_mask_t.astype(np.uint8))
             return pb.SolveStatus.OK
 
         fv = req.flat_view()
         if req.is_complex:
-            roots = polypp.solve_batch_cmplx(fv, order="ascending", omp=self._omp)
+            roots = polypp.solve_batch_cmplx(fv, order="ascending", num_threads=self._num_threads)
         else:
-            roots = polypp.solve_batch(fv, order="ascending", omp=self._omp)
+            roots = polypp.solve_batch(fv, order="ascending", num_threads=self._num_threads)
         resp.set_flat_roots(roots)
         return pb.SolveStatus.OK
 
@@ -184,8 +201,8 @@ class PolyppBatchAdapter(pb.SolverAdapter):
 class PolyppRealOnlyAdapter(pb.SolverAdapter):
     """Real-roots-only adapter wrapping `polypp.solve_batch_real` (FP64)."""
 
-    def __init__(self, *, omp: bool = True) -> None:
-        self._omp = omp
+    def __init__(self, *, num_threads: int = 0, omp: bool | None = None) -> None:
+        self._num_threads = _resolve_num_threads(num_threads, omp)
 
     def metadata(self) -> pb.SolverMetadata:
         caps_info = polypp.capabilities()
@@ -193,7 +210,7 @@ class PolyppRealOnlyAdapter(pb.SolverAdapter):
             name="polypp-realonly-f64",
             version=str(getattr(polypp, "__version__", "2.0.0")),
             isa=str(caps_info.get("active_isa", "auto")),
-            threads=int(caps_info.get("max_threads", 1)) if self._omp else 1,
+            threads=_reported_threads(self._num_threads),
             coeff_type=pb.NumericType.FP64,
             precision_bits=53,
             caps=pb.CAP_REAL_ONLY,
@@ -204,7 +221,7 @@ class PolyppRealOnlyAdapter(pb.SolverAdapter):
         if req.degree <= 0 or req.is_complex:
             return pb.SolveStatus.UNSUPPORTED
         fv = req.flat_view()
-        real_roots, nreal = polypp.solve_batch_real(fv, order="ascending", omp=self._omp)
+        real_roots, nreal = polypp.solve_batch_real(fv, order="ascending", num_threads=self._num_threads)
         real_roots = np.asarray(real_roots, dtype=np.float64)
         if real_roots.shape == (req.degree, req.num_polys):
             real_roots = real_roots.T

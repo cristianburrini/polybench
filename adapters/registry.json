@@ -70,7 +70,7 @@
       "website": "https://github.com/cristianburrini/polypp-community",
       "download_url": "https://github.com/cristianburrini/polypp-releases/releases",
       "install_cmd": "pip install polypp",
-      "capabilities": ["real", "complex", "fp64", "fp32", "simd", "omp", "warm_start", "real_only", "interval", "first_root", "certified", "diagnosed"],
+      "capabilities": ["real", "complex", "fp64", "fp32", "simd", "strided_mt", "warm_start", "real_only", "interval", "first_root", "certified", "diagnosed"],
       "adapter_cpp": "adapters/cpp/polypp_sdk_adapter.hpp",
       "adapter_python": "adapters/python/polypp_py_adapter.py:PolyppBatchAdapter",
       "notes": "Public binary SDK & PyPI wheel adapter only (zero private internal source). Supports OQS quartics, SIMD Ehrlich-Aberth, warm continuation, and DD-106 certification."

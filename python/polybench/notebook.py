@@ -217,7 +217,7 @@ def format_case_python_snippet(
     elif "polypp" in sname_l:
         lines.extend([
             "from adapters.python.polypp_py_adapter import PolyppBatchAdapter",
-            "adapter = PolyppBatchAdapter(precision_bits=53, omp=True)",
+            "adapter = PolyppBatchAdapter(precision_bits=53, num_threads=0)",
             f"ds_one = pb.DatasetStore.from_manifests(['manifests/public_manifest.json']).select(ids=[{dataset_id!r}])[0]",
             f"idx = pb.notebook.find_case_index(ds_one, {case.local_id!r})",
             "req = pb.MultiLaneRequest(ds_one.subset_lanes([idx]))",
