@@ -140,7 +140,7 @@ polybench dashboard check --history _dash/history.jsonl --max-slowdown-pct 15.0
 
 Producers run **offline** to build immutable shards and are never linked by benchmark consumers:
 
-- `producers/generate_public_datasets.py` — Generates the 47 public benchmark shards (`public_manifest.json`).
+- `producers/generate_public_datasets.py` — Generates the 126 public benchmark shards (`public_manifest.json`).
 - `producers/mpsolve_fast_producer.cpp` — High-throughput `libmps` (MPSolve 3.2) + OpenMP 256/512-bit batch solver.
 - `producers/mpmath_producer.py` — Secondary independent oracle for 2-oracle consensus checks.
 - `producers/validate_shard.py` — Validates format headers, SHA-256, oracle radii, and manifest sync.

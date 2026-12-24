@@ -403,10 +403,10 @@ polybench/
     mpsolve_fast_producer.cpp       # Multi-threaded (OpenMP) high-throughput libmps batch producer
     certify_shard_fast.cpp          # Optional OpenMP + MPFR/GMP fast shard certifier for 100k-200k shards
     mpmath_producer.py              # Secondary consensus producer
-    generate_public_datasets.py     # Public benchmark catalog generator (47 curated shards)
+    generate_public_datasets.py     # Public benchmark catalog generator (126 curated shards)
     validate_shard.py               # Verifies format, SHA-256, oracle radii, consensus, manifest sync
   manifests/
-    public_manifest.json            # Auto-generated, certified catalog of 47 public benchmark shards
+    public_manifest.json            # Auto-generated, certified catalog of 126 public benchmark shards
   docs/
     README.md                       # Package documentation entry point & navigation index
     concepts.md                     # Architecture & design concepts guide (hybrid oracle/procedural model, precision tiers, certification)
